@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  SMAppService variant of the LaunchDaemon. Ships inside the app bundle
+  (Contents/Library/LaunchDaemons/) and is registered by the app itself via
+  `SMAppService.daemon(plistName:)` (see HelperManager) when no system daemon was
+  installed by the `.pkg` postinstall — e.g. a drag-installed app. Registration
+  requires a one-time approval in System Settings > Login Items.
+
+  Unlike the postinstall variant (co.greywatch.helper.plist, copied to
+  /Library with an absolute Program), this runs the helper IN PLACE from the app
+  bundle via BundleProgram, so the app can stand the helper up without root.
+
+  Same Label + MachServices as the postinstall variant: only one is ever active
+  (the app registers this only when /Library has no system daemon).
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>co.greywatch.helper</string>
+
+	<key>MachServices</key>
+	<dict>
+		<key>co.greywatch.helper</key>
+		<true/>
+	</dict>
+
+	<!-- Executable path relative to the app bundle root. SMAppService runs the
+	     helper from here (no copy to /Library). -->
+	<key>BundleProgram</key>
+	<string>Contents/Library/PrivilegedHelperTools/co.greywatch.helper</string>
+
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>co.greywatch.app</string>
+	</array>
+
+	<key>EnablePressuredExit</key>
+	<true/>
+</dict>
+</plist>

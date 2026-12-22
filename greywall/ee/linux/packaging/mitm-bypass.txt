@@ -1,0 +1,3 @@
+# Hosts never intercepted by HTTPS inspection (certificate-pinned clients
+# break under a forged leaf). One entry per line; "example.com" also covers
+# every subdomain. Lines starting with # are ignored.

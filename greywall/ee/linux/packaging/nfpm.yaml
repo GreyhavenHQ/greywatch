@@ -1,0 +1,62 @@
+# nfpm packaging for the Linux EE endpoint (`just pkg`).
+name: greywatch-ee
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Greyhaven
+description: Greywatch EE endpoint — transparent proxy with per-process attribution, HTTPS inspection and filesystem monitoring.
+vendor: Greyhaven
+license: Apache-2.0
+depends:
+  - nftables
+  - ca-certificates
+overrides:
+  deb:
+    depends: [nftables, ca-certificates, systemd, passwd]
+    # polkitd (pkcheck): the local API's unlock
+    recommends: [libnss3-tools, "polkitd | policykit-1"]
+    # greywatch-ee-desktop (the Python tray) is gone: its last versions
+    # depend on their own greywatch-ee version, so an upgrade removes it.
+    # It has no scripts: nothing runs when it goes.
+    conflicts: [greywatch-ee-desktop]
+    replaces: [greywatch-ee-desktop]
+  rpm:
+    depends: [nftables, ca-certificates, systemd, shadow-utils]
+    recommends: [nss-tools, polkit]
+    # rpm: replaces = Obsoletes (as deb above).
+    replaces: [greywatch-ee-desktop]
+contents:
+  - src: ee/linux/out/greywatchd-${GOARCH}
+    dst: /usr/bin/greywatchd
+    file_info:
+      mode: 0755
+  - src: ee/linux/out/greywatchctl-${GOARCH}
+    dst: /usr/bin/greywatchctl
+    file_info:
+      mode: 0755
+  - src: ee/linux/packaging/greywatchd.service
+    dst: /usr/lib/systemd/system/greywatchd.service
+  # The polkit action for the local API's unlock.
+  - src: ee/linux/packaging/co.greywatch.local.policy
+    dst: /usr/share/polkit-1/actions/co.greywatch.local.policy
+  - src: ee/linux/packaging/mitm-bypass.txt
+    dst: /etc/greywatch/mitm-bypass.txt
+    type: config|noreplace
+  - src: ee/linux/packaging/greywatchd.json.example
+    dst: /usr/share/doc/greywatch-ee/greywatchd.json.example
+  - src: ../LICENSE
+    dst: /usr/share/doc/greywatch-ee/LICENSE
+  - src: ../NOTICE
+    dst: /usr/share/doc/greywatch-ee/NOTICE
+  - src: ../THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/greywatch-ee/THIRD-PARTY-LICENSES.txt
+scripts:
+  postinstall: ee/linux/packaging/postinstall.sh
+  preremove: ee/linux/packaging/preremove.sh
+  postremove: ee/linux/packaging/postremove.sh
+rpm:
+  scripts:
+    # Starts greywatchd again after greywatch replaced greywatch-ee.
+    posttrans: ee/linux/packaging/posttrans.sh

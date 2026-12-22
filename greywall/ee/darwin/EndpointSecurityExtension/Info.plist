@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Greywatch Filesystem Monitor</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>Greywatch records the file activity of the programs on this Mac.</string>
+	<!-- ES system extensions declare their principal executable + a Mach service
+	     for control (the app connects to drain fs events over XPC). Unlike the NE
+	     proxy there is no NEProviderClasses map: the extension's main() creates the
+	     es_new_client directly (see EndpointSecurityExtension/main.swift).
+
+	     NSEndpointSecurityMachServiceName is used verbatim as the registered
+	     service name (macOS does NOT transform it), so it MUST equal the string the
+	     app + listener connect to — AppIdentifiers.esfMachService, i.e. the
+	     team-ID-prefixed `<team>.<esf-bundle-id>.xpc`. The bare bundle id would only
+	     be the deprecated default that applies when this key is absent.
+
+	     NSEndpointSecurityEarlyBoot is false: this is an observe-only monitor of
+	     interactively-launched tools, so there is no need to hold boot waiting for
+	     the client — early boot would add boot-time risk for zero coverage benefit. -->
+	<key>EndpointSecurity</key>
+	<dict>
+		<key>NSEndpointSecurityMachServiceName</key>
+		<string>$(GREYWATCH_TEAM).$(GREYWATCH_ESF_BUNDLE_ID).xpc</string>
+		<key>NSEndpointSecurityEarlyBoot</key>
+		<false/>
+	</dict>
+</dict>
+</plist>
