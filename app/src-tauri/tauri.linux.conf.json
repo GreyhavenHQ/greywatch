@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": ["deb", "rpm"],
+    "category": "Utility",
+    "shortDescription": "Greywatch: what your apps and AI tools did on this computer",
+    "longDescription": "The Greywatch desktop app reads this user's local Greywatch store through the greywatchd local API: network events, file events, AI conversations and the capture audit log. Sealed content opens after the system password prompt (polkit).",
+    "linux": {
+      "deb": {
+        "recommends": ["greywatch-ee"]
+      },
+      "rpm": {
+        "depends": ["webkit2gtk4.1", "gtk3"],
+        "recommends": ["greywatch-ee"]
+      }
+    }
+  }
+}

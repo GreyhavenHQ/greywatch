@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<!-- Always install to /Applications (a system-extension host shouldn't be
+		     relocated to wherever a stray copy already sits). -->
+		<key>BundleIsRelocatable</key>
+		<false/>
+		<key>BundleHasStrictIdentifier</key>
+		<true/>
+		<key>BundleOverwriteAction</key>
+		<string>upgrade</string>
+		<key>RootRelativeBundlePath</key>
+		<string>Greywatch.app</string>
+	</dict>
+</array>
+</plist>

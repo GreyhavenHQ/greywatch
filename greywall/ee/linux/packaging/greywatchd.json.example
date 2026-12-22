@@ -1,0 +1,11 @@
+{
+  "proxy_port": 44343,
+  "intercept_ports": [],
+  "exclude_cidrs": [],
+  "quic_capture": true,
+  "fs_monitor": true,
+  "fs_roots": [],
+  "package_identity": true,
+  "attribution": "auto",
+  "log_data": false
+}

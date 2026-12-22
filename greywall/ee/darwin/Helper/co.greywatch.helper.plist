@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchDaemon for the privileged helper. Ships inside the app bundle
+  (Contents/Library/LaunchDaemons/) and is copied to /Library/LaunchDaemons/ by
+  the installer's postinstall, which then `launchctl bootstrap system`s it
+  (Phase 5). Runs as root (the default for a system LaunchDaemon — no UserName).
+
+  Launch-on-demand: no RunAtLoad. launchd starts the helper when the app first
+  connects to the MachService, and EnablePressuredExit + the SIGTERM handler in
+  main.swift let it idle-exit so launchd can reclaim it and relaunch on the next
+  connection.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>co.greywatch.helper</string>
+
+	<!-- The Mach service the helper's NSXPCListener registers and the app
+	     connects to (AppIdentifiers.helperMachService). -->
+	<key>MachServices</key>
+	<dict>
+		<key>co.greywatch.helper</key>
+		<true/>
+	</dict>
+
+	<!-- Post-install location the postinstall copies the signed binary to. -->
+	<key>Program</key>
+	<string>/Library/PrivilegedHelperTools/co.greywatch.helper</string>
+
+	<!-- Ties the daemon's lifecycle/UI (e.g. Login Items) to the app, so removing
+	     the app lets the system clean the daemon up. -->
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>co.greywatch.app</string>
+	</array>
+
+	<key>EnablePressuredExit</key>
+	<true/>
+</dict>
+</plist>

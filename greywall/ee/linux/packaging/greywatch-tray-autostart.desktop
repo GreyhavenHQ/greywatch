@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Greywatch tray
+Comment=The Greywatch tray icon: recording state, open the app
+Exec=greywatch-app --tray
+TryExec=greywatch-app
+Icon=greywatch-app
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

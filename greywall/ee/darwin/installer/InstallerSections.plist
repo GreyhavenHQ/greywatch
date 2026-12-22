@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The Installer.app step list. SetupPane.bundle is added via `productbuild
+	     --plugins`; the other names are Installer's built-in sections. -->
+	<key>SectionOrder</key>
+	<array>
+		<string>Introduction</string>
+		<!-- The built-in "Select a Destination" section is named "Target" (not
+		     "Destination" — that name is ignored, leaving the step at the default
+		     position). -->
+		<string>Target</string>
+		<string>ReadMe</string>
+		<string>License</string>
+		<string>PackageSelection</string>
+		<string>Install</string>
+		<!-- Post-Install: walk the user through bringing the proxy online (system
+		     extension, proxy config, CA trust), then launch the app. Summary must
+		     follow so the post-Install section renders before the final screen. -->
+		<string>SetupPane.bundle</string>
+		<string>Summary</string>
+	</array>
+</dict>
+</plist>

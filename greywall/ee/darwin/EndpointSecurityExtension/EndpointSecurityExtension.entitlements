@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Restricted, Apple-approved entitlement authorizing an in-process Endpoint
+	     Security client (es_new_client). Provisioned per bundle id; the profile
+	     must be regenerated after Apple enables it on this App ID (see
+	     scripts/mkprofiles). Same value in Debug and Release (unlike the NE
+	     extension, whose networkextension value differs by signing type) — ES has
+	     no app-extension vs system-extension split. -->
+	<key>com.apple.developer.endpoint-security.client</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>$(GREYWATCH_APP_GROUP)</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(GREYWATCH_BUNDLE_PREFIX)</string>
+	</array>
+</dict>
+</plist>

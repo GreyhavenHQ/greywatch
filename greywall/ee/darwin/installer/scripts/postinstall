@@ -1,0 +1,68 @@
+#!/bin/sh
+# Every step here is best-effort and must NEVER fail the install, so this
+# script avoids `set -e` and always exits 0.
+
+# --- Privileged helper -------------------------------------------------------
+# Install the root LaunchDaemon helper that adds the MITM CA cert to the System
+# keychain (the app then marks it a trusted root behind a Touch ID prompt).
+# Best-effort: a failure here must not fail the install -- the app surfaces
+# "helper unavailable" and the user can reinstall.
+app="/Applications/Greywatch.app"
+
+# --- One macOS app: undo the installer's relocation ---------------------------
+# The installer makes its plan before preinstall runs. On the first upgrade
+# from two apps it finds the old desktop app (co.greywatch.desktop) at
+# /Applications/Greywatch.app, and because the ids differ it puts the new app
+# in /Applications/Greywatch.localized/Greywatch.app (seen on a device,
+# 2026-12-09: "relocated to Applications/Greywatch.localized"). preinstall
+# removed the old desktop app, so the path is empty now: move the app to it.
+# The folder name is not part of the code signature.
+apps="/Applications"
+moved="$apps/Greywatch.localized/Greywatch.app"
+if [ -d "$moved" ] && [ ! -e "$apps/Greywatch.app" ] \
+    && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$moved/Contents/Info.plist" 2>/dev/null)" = "co.greywatch.app" ]; then
+    if mv "$moved" "$apps/Greywatch.app"; then
+        rm -rf "$apps/Greywatch.localized/.localized"
+        rmdir "$apps/Greywatch.localized" 2>/dev/null
+    fi
+fi
+# One macOS app: the desktop app is in the host bundle
+# now; its old package receipt goes.
+pkgutil --forget co.greywatch.desktop.pkg >/dev/null 2>&1
+helper_src="$app/Contents/Library/PrivilegedHelperTools/co.greywatch.helper"
+plist_src="$app/Contents/Library/LaunchDaemons/co.greywatch.helper.plist"
+helper_dst="/Library/PrivilegedHelperTools/co.greywatch.helper"
+plist_dst="/Library/LaunchDaemons/co.greywatch.helper.plist"
+if [ -f "$helper_src" ] && [ -f "$plist_src" ]; then
+    mkdir -p /Library/PrivilegedHelperTools 2>/dev/null
+    if install -m 0755 -o root -g wheel "$helper_src" "$helper_dst" 2>/dev/null \
+        && install -m 0644 -o root -g wheel "$plist_src" "$plist_dst" 2>/dev/null; then
+        # Re-bootstrap so an upgrade picks up the new binary (bootout first; a
+        # not-loaded service makes bootout a harmless no-op).
+        launchctl bootout system "$plist_dst" 2>/dev/null
+        launchctl bootstrap system "$plist_dst" 2>/dev/null
+    fi
+fi
+
+# --- Setup LaunchAgent of earlier versions -------------------------------------
+# Earlier versions installed a LaunchAgent that started the app with
+# --headless-setup at each login. This version has no such agent: remove it,
+# or it would start the app at each login.
+agent_dst="/Library/LaunchAgents/co.greywatch.app.setup.plist"
+if [ -f "$agent_dst" ]; then
+    agent_uid=$(stat -f %u /dev/console 2>/dev/null || echo 0)
+    if [ "$agent_uid" -ne 0 ]; then
+        launchctl bootout "gui/$agent_uid/co.greywatch.app.setup" 2>/dev/null
+    fi
+    rm -f "$agent_dst"
+fi
+
+# --- More steps --------------------------------------------------------------
+# A build can put a postinstall-more script next to this one (`_product` in
+# the justfile). It runs last.
+more="$(dirname "$0")/postinstall-more"
+if [ -x "$more" ]; then
+    "$more" "$@"
+fi
+
+exit 0

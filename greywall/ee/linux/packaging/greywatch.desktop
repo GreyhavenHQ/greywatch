@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Greywatch
+GenericName=Activity monitor
+Comment=What your apps and AI tools did on this computer
+Exec=greywatch-app
+Icon=greywatch-app
+Terminal=false
+Categories=Utility;Monitor;
+StartupWMClass=greywatch-app

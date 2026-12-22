@@ -1,0 +1,99 @@
+# Greywatch desktop app (Tauri 2 + React).
+
+team := "J3637Z43TR"
+devapi_dir := justfile_directory() / "../.devapi"
+# The version from the git tags (../scripts/version.sh): the full one shows in
+# the window (src/version.ts reads VITE_GREYWATCH_VERSION when Vite builds the
+# UI); the bundle gets X.Y.Z (tauri.conf.json's version is only a fallback).
+export VITE_GREYWATCH_VERSION := `../scripts/version.sh`
+version_numeric := `../scripts/version.sh --numeric`
+
+default:
+    @just --list
+
+# Install the UI dependencies (exact versions from package-lock.json).
+deps:
+    npm ci --no-audit --no-fund
+
+# Serve the local API from a seeded test store (no signed host needed).
+devapi:
+    go run -C .. ./local/api/cmd/devapi -dir {{devapi_dir}} -seed
+
+# Build the greywatch-ai helper as the Tauri sidecar for the
+# host's target, or for `target` (a Rust triple). tauri build/dev and cargo
+# need it first: Tauri ships it next to the app's executable.
+helper target="":
+    scripts/build-helper.sh {{target}}
+
+# Run the app against the dev API (`just devapi` in another terminal), or
+# against the host when GREYWATCH_API_SOCKET is unset and the host runs.
+dev socket=(devapi_dir / "api.sock"): helper
+    GREYWATCH_API_SOCKET={{socket}} npm run tauri dev
+
+# Typecheck the UI, lint and test the Rust shell.
+check: helper
+    npm run typecheck
+    cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+# Unsigned local build (src-tauri/target/release/bundle): the macOS app
+# bundle, or on Linux the deb and rpm (tauri.linux.conf.json).
+build: helper
+    npm run tauri build -- --config '{"version":"{{version_numeric}}"}'
+
+# The host's local API accepts only clients signed by team {{team}}, so sign
+# with an Apple Development identity of that team: APPLE_SIGNING_IDENTITY =
+# its name or SHA-1 (`security find-identity -v -p codesigning`). No
+# entitlements, so no provisioning profile is needed. Tauri signs the
+# greywatch-ai sidecar (Contents/MacOS/greywatch-ai) with the same identity:
+# the host accepts it only so.
+# Signed debug build (src-tauri/target/debug/bundle/macos/Greywatch.app),
+# not started: for `run` and the dev installer (greywall/ee/darwin `just
+# pkg-local`).
+build-signed: helper
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY}"
+    npm run tauri build -- --debug --bundles app --config '{"version":"{{version_numeric}}","bundle":{"macOS":{"entitlements":null}}}'
+    app=src-tauri/target/debug/bundle/macos/Greywatch.app
+    for f in "$app" "$app/Contents/MacOS/greywatch-ai"; do
+        # Read the output whole, then test it: `| grep -q` under pipefail
+        # fails with SIGPIPE (141) when grep exits before codesign is done.
+        info="$(codesign -dv "$f" 2>&1)"
+        [[ "$info" == *"TeamIdentifier={{team}}"* ]] || { echo "$f: not signed by team {{team}}: the host will refuse it" >&2; exit 1; }
+    done
+
+# Signed debug build for the running host; quits the old window, opens the new one.
+run: build-signed
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app=src-tauri/target/debug/bundle/macos/Greywatch.app
+    osascript -e 'if application id "co.greywatch.desktop" is running then tell application id "co.greywatch.desktop" to quit'
+    # quit only asks; open fails (-600) while the old copy is still exiting.
+    for _ in $(seq 1 40); do pgrep -xq greywatch-app || break; sleep 0.25; done
+    open "$app"
+
+# Signed + notarized build. Needs:
+#   APPLE_SIGNING_IDENTITY  "Developer ID Application: … ({{team}})"
+#   PROFILE                 Developer ID provisioning profile for
+#                           co.greywatch.desktop with the group.co.greywatch app
+#                           group (the socket is in that container)
+#   ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH   App Store Connect API key
+#                           (the same one greywall/ee/darwin uses)
+# The greywatch-ai sidecar is signed with the app's identity and hardened
+# runtime (Tauri signs externalBin before the app) and notarized with it.
+dist: helper
+    #!/usr/bin/env bash
+    set -euo pipefail
+    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY}" "${PROFILE:?set PROFILE}"
+    : "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}" "${ASC_KEY_PATH:?}"
+    APPLE_API_KEY="$ASC_KEY_ID" APPLE_API_ISSUER="$ASC_ISSUER_ID" APPLE_API_KEY_PATH="${ASC_KEY_PATH/#\~/$HOME}" \
+        npm run tauri build -- --config "{\"version\":\"{{version_numeric}}\",\"bundle\":{\"macOS\":{\"files\":{\"embedded.provisionprofile\":\"$PROFILE\"}}}}"
+    app=src-tauri/target/release/bundle/macos/Greywatch.app
+    codesign --verify --strict --deep "$app"
+    # Read the output whole, then test it: `| grep -q` under pipefail fails
+    # with SIGPIPE (141) when grep exits before codesign is done writing.
+    info="$(codesign -dv "$app/Contents/MacOS/greywatch-ai" 2>&1)"
+    [[ "$info" == *"TeamIdentifier={{team}}"* ]] || { echo "greywatch-ai is not signed by team {{team}}" >&2; exit 1; }
+    ents="$(codesign -d --entitlements - "$app" 2>/dev/null)"
+    [[ "$ents" == *group.co.greywatch* ]] || { echo "Greywatch.app lacks the group.co.greywatch entitlement" >&2; exit 1; }
+    spctl -a -vv "$app"

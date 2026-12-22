@@ -1,0 +1,12 @@
+{
+  "_comment": "OSV ids accepted after review (scripts/osv-check.mjs). Each entry needs a reason and an expiry date (YYYY-MM-DD); after it the id fails CI again. MAL- (malicious package) ids can never be allowed.",
+  "allow": {
+    "RUSTSEC-2026-0543": { "reason": "chrono is unmaintained (no flaw); pulled in by Tauri's dependencies, no fixed release", "expires": "2027-02-23" },
+    "RUSTSEC-2024-0370": { "reason": "proc-macro-error is unmaintained (no flaw); build-time macro of the Linux GTK stack, not in the macOS build", "expires": "2027-02-23" },
+    "RUSTSEC-2024-0429": { "reason": "glib 0.18 iterator unsoundness; Linux-only (WebKitGTK), pinned by Tauri 2; not in the macOS build", "expires": "2027-02-23" },
+    "GHSA-wrw7-89jp-8q8g": { "reason": "same as RUSTSEC-2024-0429 (glib)", "expires": "2027-02-23" },
+    "RUSTSEC-2026-0370": { "reason": "zvariant is unmaintained (no flaw; moved into zbus 6); zbus 5 of the Linux tray and tauri-plugin-single-instance, Linux only", "expires": "2027-02-23" },
+    "RUSTSEC-2026-0371": { "reason": "zbus_names is unmaintained (no flaw; moved into zbus 6); same as RUSTSEC-2026-0370", "expires": "2027-02-23" },
+    "RUSTSEC-2026-0372": { "reason": "zvariant_derive is unmaintained (no flaw; moved into zbus 6); same as RUSTSEC-2026-0370", "expires": "2027-02-23" }
+  }
+}

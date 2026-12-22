@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Greywatchd checks co.greywatch.local.unlock
+     before it opens a user's sealed content (request and response bodies,
+     conversation turns) for the desktop app. The user confirms with their own
+     password; greywatchd keeps the content open for 5 minutes.
+     co.greywatch.local.change guards each change of what is
+     recorded or kept (profiles, file rules, body capture, settings): the
+     password is asked every time (auth_self, no keep). Its message names
+     the change and the requesting program: greywatchd passes them as the
+     details "change" and "program" (pkcheck - -detail). The program is
+     only a hint (a process can exec another program before greywatchd
+     reads it), so the message says it is not verified. -->
+<policyconfig>
+  <vendor>Greyhaven</vendor>
+  <action id="co.greywatch.local.unlock">
+    <description>Show captured content in Greywatch</description>
+    <message>Greywatch needs your password to show the captured request and response content.</message>
+    <defaults>
+      <allow_any>auth_self_keep</allow_any>
+      <allow_inactive>auth_self_keep</allow_inactive>
+      <allow_active>auth_self_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="co.greywatch.local.change">
+    <description>Change what Greywatch records</description>
+    <message>A program asks Greywatch to $(change). It seems to be $(program) (Greywatch cannot verify this). Greywatch needs your password for this change of what it records or keeps.</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

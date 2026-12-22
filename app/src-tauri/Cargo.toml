@@ -1,0 +1,59 @@
+[package]
+name = "greywatch-app"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.80"
+publish = false
+
+[lib]
+name = "greywatch_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+# tray-icon: only the Linux tray uses it (tray.rs).
+tauri = { version = "=2.12.5", features = ["tray-icon"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.157"
+tokio = { version = "=1.54.1", features = ["net", "time", "io-util", "fs", "process", "sync", "macros"] }
+hyper = { version = "=1.12.0", features = ["client", "http1"] }
+hyper-util = { version = "=0.1.21", features = ["tokio"] }
+http-body-util = "=0.1.5"
+bytes = "=1.12.1"
+# The AI model's API key: macOS Keychain, Linux Secret
+# Service (D-Bus, as tao already links).
+keyring = { version = "=3.6.3", features = ["apple-native", "sync-secret-service"] }
+
+# This app's CPU and memory (proc_pid_rusage, /proc, sysconf).
+# Already in Cargo.lock (through tauri).
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
+# The web view's process ids (WKWebView private selectors).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# keyring's Secret Service client, with the encrypted session (the key does
+# not cross the session bus in clear). Named here, not through keyring's
+# crypto-rust feature: that one also locks the unused zbus 4 crates.
+dbus-secret-service = { version = "=4.2.0", features = ["crypto-rust"] }
+# Whether the session has a tray host (tray.rs); already in Cargo.lock
+# through the single-instance plugin.
+zbus = { version = "=5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+
+# One app per user: a second start (the Linux tray or menu) opens the
+# running app's window instead of a second app. macOS does that itself.
+# (This is still the Linux table.)
+tauri-plugin-single-instance = "=2.5.5"
+
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
