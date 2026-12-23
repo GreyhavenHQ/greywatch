@@ -1,5 +1,5 @@
 #!/bin/sh
-# Split the Linux packages that greywall/ee/linux/packaging/build.sh made into
+# Split the Linux packages that greywall/linux/packaging/build.sh made into
 # one folder per system, for one download each (prod-linux.yml uploads each
 # folder as its own artifact):
 #

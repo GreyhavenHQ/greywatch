@@ -1,0 +1,109 @@
+# The combined package, the daemon and the
+# desktop app in one, so a double-click in the software app (App Center,
+# GNOME Software, Discover) installs everything: the postinstall enables
+# greywatchd, the app is in the menu. It takes the place of greywatch-ee
+# (provides it) and of the
+# Tauri-only "greywatch" deb.
+name: greywatch
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Greyhaven
+description: |-
+  Greywatch: what your apps and AI tools did on this computer.
+  The greywatchd service records network flows (with HTTPS inspection),
+  file activity and AI conversations per process into a local store for
+  each user; the Greywatch desktop app shows them.
+vendor: Greyhaven
+license: Apache-2.0
+overrides:
+  deb:
+    depends:
+      - nftables
+      - ca-certificates
+      - systemd
+      - passwd
+      - libwebkit2gtk-4.1-0
+      - libgtk-3-0
+      # The desktop app's tray.
+      - libayatana-appindicator3-1
+    # polkitd (pkcheck): the local API's unlock
+    recommends: [libnss3-tools, "polkitd | policykit-1"]
+    provides: ["greywatch-ee (= ${DEB_VERSION})"]
+    # greywatch-ee-desktop: the removed Python tray (nfpm.yaml).
+    conflicts: [greywatch-ee, greywatch-ee-desktop]
+    replaces: [greywatch-ee, greywatch-ee-desktop]
+  rpm:
+    depends: [nftables, ca-certificates, systemd, shadow-utils, webkit2gtk4.1, gtk3]
+    # libayatana-appindicator-gtk3: the tray; weak (RHEL has it in EPEL
+    # only); without it the app runs without a tray.
+    recommends: [nss-tools, polkit, libayatana-appindicator-gtk3]
+    provides: ["greywatch-ee = ${RPM_VERSION}"]
+    # As deb: never both. Without Conflicts, dnf installed a greywatch-ee of
+    # the same version next to greywatch (same files, same content). rpm
+    # ignores the conflict with this package's own provides.
+    conflicts: [greywatch-ee]
+    # rpm: replaces = Obsoletes. "<=": greywatch also replaces a greywatch-ee
+    # of its own version (the server download of the same build), as apt
+    # does; a newer greywatch-ee is refused by the conflict.
+    replaces: ["greywatch-ee <= ${RPM_VERSION}", greywatch-ee-desktop]
+contents:
+  # The daemon (as nfpm.yaml).
+  - src: linux/out/greywatchd-${GOARCH}
+    dst: /usr/bin/greywatchd
+    file_info:
+      mode: 0755
+  - src: linux/out/greywatchctl-${GOARCH}
+    dst: /usr/bin/greywatchctl
+    file_info:
+      mode: 0755
+  - src: linux/packaging/greywatchd.service
+    dst: /usr/lib/systemd/system/greywatchd.service
+  - src: linux/packaging/co.greywatch.local.policy
+    dst: /usr/share/polkit-1/actions/co.greywatch.local.policy
+  - src: linux/packaging/mitm-bypass.txt
+    dst: /etc/greywatch/mitm-bypass.txt
+    type: config|noreplace
+  - src: linux/packaging/greywatchd.json.example
+    dst: /usr/share/doc/greywatch/greywatchd.json.example
+  - src: ../LICENSE
+    dst: /usr/share/doc/greywatch/LICENSE
+  - src: ../NOTICE
+    dst: /usr/share/doc/greywatch/NOTICE
+  - src: ../THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/greywatch/THIRD-PARTY-LICENSES.txt
+  # The desktop app (app/, Tauri) and its AI helper, as Tauri's deb lays
+  # them out.
+  - src: linux/out/greywatch-app-${GOARCH}
+    dst: /usr/bin/greywatch-app
+    file_info:
+      mode: 0755
+  - src: linux/out/greywatch-ai-${GOARCH}
+    dst: /usr/bin/greywatch-ai
+    file_info:
+      mode: 0755
+  - src: linux/packaging/greywatch.desktop
+    dst: /usr/share/applications/greywatch.desktop
+  # The tray at login (no window; nothing without a tray host).
+  - src: linux/packaging/greywatch-tray-autostart.desktop
+    dst: /etc/xdg/autostart/greywatch-app-tray.desktop
+  - src: ../app/src-tauri/icons/32x32.png
+    dst: /usr/share/icons/hicolor/32x32/apps/greywatch-app.png
+  - src: ../app/src-tauri/icons/128x128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/greywatch-app.png
+  - src: ../app/src-tauri/icons/128x128@2x.png
+    dst: /usr/share/icons/hicolor/256x256/apps/greywatch-app.png
+scripts:
+  # Quit a running desktop app before its binary is replaced (and start it
+  # again for its users after the upgrade), and after a removal; build.sh
+  # generates these from quit-app.sh and the shared scripts.
+  preinstall: linux/out/preinstall-app.sh
+  postinstall: linux/out/postinstall-app.sh
+  preremove: linux/packaging/preremove.sh
+  postremove: linux/out/postremove-app.sh
+rpm:
+  scripts:
+    # Starts greywatchd again after greywatch replaced greywatch-ee.
+    posttrans: linux/packaging/posttrans.sh

@@ -47,7 +47,7 @@ build: helper
 # greywatch-ai sidecar (Contents/MacOS/greywatch-ai) with the same identity:
 # the host accepts it only so.
 # Signed debug build (src-tauri/target/debug/bundle/macos/Greywatch.app),
-# not started: for `run` and the dev installer (greywall/ee/darwin `just
+# not started: for `run` and the dev installer (greywall/darwin `just
 # pkg-local`).
 build-signed: helper
     #!/usr/bin/env bash
@@ -78,7 +78,7 @@ run: build-signed
 #                           co.greywatch.desktop with the group.co.greywatch app
 #                           group (the socket is in that container)
 #   ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH   App Store Connect API key
-#                           (the same one greywall/ee/darwin uses)
+#                           (the same one greywall/darwin uses)
 # The greywatch-ai sidecar is signed with the app's identity and hardened
 # runtime (Tauri signs externalBin before the app) and notarized with it.
 dist: helper

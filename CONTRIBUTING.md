@@ -43,7 +43,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-macOS app, in `greywall/ee/darwin/`:
+macOS app, in `greywall/darwin/`:
 
 ```sh
 just compile

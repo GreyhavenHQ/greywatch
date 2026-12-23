@@ -88,9 +88,9 @@ jobs:
       # and shared state. netcap runs three times: its flows can outlive a
       # test, and a race with them shows only by chance.
       - name: Test the shared endpoint code with the race detector
-        run: go test -race ./greywall/internal/ee/...
+        run: go test -race ./greywall/internal/...
       - name: Test netcap three times with the race detector
-        run: go test -race -count 3 ./greywall/internal/ee/netcap
+        run: go test -race -count 3 ./greywall/internal/netcap
       - name: Test everything
         run: go test ./...
 
@@ -113,7 +113,7 @@ jobs:
         run: go test ./...
       - name: Swift app
         # Compile unsigned and run the Swift tests.
-        working-directory: greywall/ee/darwin
+        working-directory: greywall/darwin
         run: |
           set -euo pipefail
           for pkg in just xcodegen; do

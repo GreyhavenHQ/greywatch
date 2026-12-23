@@ -1,0 +1,268 @@
+name: GreywatchEE
+options:
+  bundleIdPrefix: co.greywatch
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  minimumXcodeGenVersion: "2.0"
+
+settings:
+  base:
+    # Apple identity, single source of truth for the Xcode side. Every bundle id
+    # and the entitlements' app-group derive from these two; change them (and the
+    # matching constants in Shared/AppIdentifiers.swift, justfile, log.just,
+    # and scripts/mkprofiles) to re-point the app.
+    GREYWATCH_TEAM: J3637Z43TR
+    GREYWATCH_BUNDLE_PREFIX: co.greywatch
+    GREYWATCH_APP_BUNDLE_ID: $(GREYWATCH_BUNDLE_PREFIX).app
+    GREYWATCH_NE_BUNDLE_ID: $(GREYWATCH_APP_BUNDLE_ID).ne
+    # Endpoint Security system-extension bundle id. A separate extension from the
+    # NE proxy (ES clients cannot share the NE provider process). Mirrors
+    # Shared/AppIdentifiers.swift `endpointSecurityExtension`.
+    GREYWATCH_ESF_BUNDLE_ID: $(GREYWATCH_APP_BUNDLE_ID).esf
+    # Privileged helper (root LaunchDaemon) bundle id — also its Mach service
+    # name. Mirrors Shared/AppIdentifiers.swift `helper`.
+    GREYWATCH_HELPER_BUNDLE_ID: $(GREYWATCH_BUNDLE_PREFIX).helper
+    GREYWATCH_APP_GROUP: group.$(GREYWATCH_BUNDLE_PREFIX)
+    DEVELOPMENT_TEAM: $(GREYWATCH_TEAM)
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    # The justfile sets MARKETING_VERSION and GREYWATCH_VERSION from the git
+    # tags (scripts/version.sh); these values are only for a build from Xcode.
+    MARKETING_VERSION: "0.2"
+    GREYWATCH_VERSION: $(MARKETING_VERSION)
+    CURRENT_PROJECT_VERSION: "17"
+    # The Debug "debug dylib" launcher breaks system-extension activation
+    # (checks resolve against the wrong image); build a normal executable.
+    ENABLE_DEBUG_DYLIB: NO
+  # Debug and Release sign differently (see the per-target configs for the
+  # matching profile + entitlements each one uses):
+  #   Debug   = Apple Development + the greywatch-*-development profiles, with the
+  #             *.debug.entitlements (app-proxy-provider). No Developer ID cert
+  #             needed; loads locally with `systemextensionsctl developer on`
+  #             (`just run`). The app-extension networkextension value is the one
+  #             Apple Development profiles grant; developer mode accepts it on the
+  #             .systemextension bundle.
+  #   Release = Developer ID + the greywatch-*-developerid profiles, with the
+  #             *.entitlements (app-proxy-provider-systemextension) — the only
+  #             value that loads a notarized system extension. Timestamped for
+  #             distribution (`just dist`).
+  configs:
+    Debug:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "Apple Development"
+    Release:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "Developer ID Application"
+      OTHER_CODE_SIGN_FLAGS: --timestamp
+      # `xcodebuild build` (the path `just dist` uses) otherwise injects the
+      # debug com.apple.security.get-task-allow entitlement even in Release,
+      # which the notary service rejects. Disable base-entitlement injection so
+      # only our explicit .release.entitlements ship. Debug keeps the default
+      # (YES) so local debugging / sysext attach still works.
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+
+targets:
+  GreywatchEE:
+    type: application
+    platform: macOS
+    sources:
+      - path: GreywatchEE
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_APP_BUNDLE_ID)
+        PRODUCT_NAME: GreywatchEE
+        INFOPLIST_FILE: GreywatchEE/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Link the endpoint c-archive (local store, ingest). Needs libresolv +
+        # CoreFoundation/Security for Go's net/crypto on darwin, same as the
+        # extension's core archive.
+        SWIFT_OBJC_BRIDGING_HEADER: GreywatchEE/Bridging.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/endpoint/out
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/endpoint/out
+        OTHER_LDFLAGS: -lgreywatchendpoint -lresolv -framework CoreFoundation -framework Security
+      # Debug: Apple Development (`just run`); Release: Developer ID (`just dist`).
+      # Each pairs its greywatch-app-* profile with the matching entitlements.
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-app-development
+          CODE_SIGN_ENTITLEMENTS: GreywatchEE/GreywatchEE.debug.entitlements
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-app-developerid
+          CODE_SIGN_ENTITLEMENTS: GreywatchEE/GreywatchEE.entitlements
+    dependencies:
+      - target: ProxyExtension
+        embed: true
+      - target: EndpointSecurityExtension
+        embed: true
+      # Embed the privileged helper with Code Sign on Copy, so it's signed +
+      # hardened-runtime + timestamped per build settings and sealed into the app
+      # (thus notarized with it). xcodegen drops it in Contents/Resources; the
+      # post-build script relocates it to a conventional PrivilegedHelperTools dir.
+      - target: GreywatchHelper
+        embed: true
+        codeSign: true
+    postBuildScripts:
+      # Stage the helper into Contents/Library/PrivilegedHelperTools/ (moving the
+      # Code-Sign-on-Copy binary keeps its signature) and the LaunchDaemon plist
+      # into Contents/Library/LaunchDaemons/ (data, sealed by the app signature).
+      # The postinstall copies both out to /Library/... and bootstraps the daemon.
+      - name: Stage privileged helper + LaunchDaemon plist
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          lib="$CODESIGNING_FOLDER_PATH/Contents/Library"
+          mkdir -p "$lib/PrivilegedHelperTools" "$lib/LaunchDaemons"
+          src="$(find "$CODESIGNING_FOLDER_PATH/Contents" -name co.greywatch.helper -type f -not -path '*/PrivilegedHelperTools/*' | head -1)"
+          [ -n "$src" ] && mv "$src" "$lib/PrivilegedHelperTools/co.greywatch.helper"
+          # Absolute-Program plist: postinstall copies it to /Library and bootstraps.
+          cp "$SRCROOT/Helper/co.greywatch.helper.plist" "$lib/LaunchDaemons/"
+          # BundleProgram plist: the app registers this via SMAppService when no
+          # system daemon was installed (drag-installed app).
+          cp "$SRCROOT/Helper/co.greywatch.helper.app.plist" "$lib/LaunchDaemons/"
+          # User-runnable uninstaller (Contents/Resources/uninstall.command).
+          cp "$SRCROOT/installer/uninstall.command" "$CODESIGNING_FOLDER_PATH/Contents/Resources/"
+          chmod +x "$CODESIGNING_FOLDER_PATH/Contents/Resources/uninstall.command"
+          # The license files of the repo, for the installed app.
+          for f in LICENSE NOTICE THIRD-PARTY-LICENSES.txt; do
+            cp "$SRCROOT/../../$f" "$CODESIGNING_FOLDER_PATH/Contents/Resources/"
+          done
+          # One macOS app: the signed
+          # desktop app (app/, Tauri) goes into Contents/Helpers before the
+          # host is signed, so the host's seal holds it as nested code.
+          # DESKTOP_APP is its path (`just build` / `dist` pass it); without
+          # it the host is built alone and an old copy is removed.
+          ui="$CODESIGNING_FOLDER_PATH/Contents/Helpers/GreywatchUI.app"
+          link="$CODESIGNING_FOLDER_PATH/Contents/MacOS/greywatch-ai"
+          rm -rf "$CODESIGNING_FOLDER_PATH/Contents/Helpers" "$link"
+          if [ -n "${DESKTOP_APP:-}" ]; then
+            [ -x "$DESKTOP_APP/Contents/MacOS/greywatch-ai" ] || { echo "error: DESKTOP_APP=$DESKTOP_APP is not the desktop app" >&2; exit 1; }
+            codesign --verify --strict "$DESKTOP_APP" || { echo "error: $DESKTOP_APP is not signed" >&2; exit 1; }
+            mkdir -p "$(dirname "$ui")"
+            # Without extended attributes: a local build can carry
+            # com.apple.macl, which the package would ship as AppleDouble files.
+            ditto --noextattr --noqtn "$DESKTOP_APP" "$ui"
+            # The MCP helper's path that users have in their agent configs
+            # (/Applications/Greywatch.app/Contents/MacOS/greywatch-ai) stays.
+            ln -s ../Helpers/GreywatchUI.app/Contents/MacOS/greywatch-ai "$link"
+          fi
+
+  ProxyExtension:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: ProxyExtension
+        excludes:
+          - Bridging.h
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_NE_BUNDLE_ID)
+        PRODUCT_NAME: $(GREYWATCH_NE_BUNDLE_ID)
+        INFOPLIST_FILE: ProxyExtension/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: ProxyExtension/Bridging.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/core/out
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/core/out
+        OTHER_LDFLAGS: -lgreywatchcore -lresolv -lbsm -framework CoreFoundation -framework Security
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-ne-development
+          CODE_SIGN_ENTITLEMENTS: ProxyExtension/ProxyExtension.debug.entitlements
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-ne-developerid
+          CODE_SIGN_ENTITLEMENTS: ProxyExtension/ProxyExtension.entitlements
+
+  # Endpoint Security system extension: observes filesystem access by monitored
+  # process trees via es_new_client and streams fs events. A SEPARATE system extension from ProxyExtension because an
+  # ES client cannot share the NE provider process. Links the ES Go core
+  # (libgreywatchesfs). Needs the restricted
+  # com.apple.developer.endpoint-security.client entitlement (Apple-approved,
+  # provisioned per bundle id — see scripts/mkprofiles).
+  EndpointSecurityExtension:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: EndpointSecurityExtension
+        excludes:
+          - Bridging.h
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_ESF_BUNDLE_ID)
+        PRODUCT_NAME: $(GREYWATCH_ESF_BUNDLE_ID)
+        INFOPLIST_FILE: EndpointSecurityExtension/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: EndpointSecurityExtension/Bridging.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/esfcore/out
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/esfcore/out
+        OTHER_LDFLAGS: -lgreywatchesfs -lresolv -lbsm -lEndpointSecurity -framework CoreFoundation -framework Security
+      configs:
+        Debug:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-esf-development
+          CODE_SIGN_ENTITLEMENTS: EndpointSecurityExtension/EndpointSecurityExtension.debug.entitlements
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: greywatch-esf-developerid
+          CODE_SIGN_ENTITLEMENTS: EndpointSecurityExtension/EndpointSecurityExtension.entitlements
+
+  # Privileged helper: a bare Mach-O executable run as a root LaunchDaemon. Its
+  # only job is the one privileged step the user app can't — add the MITM CA cert
+  # to the System keychain (trust stays in the app behind a Touch ID prompt). No
+  # special entitlements (no app-group/keychain-group/NetworkExtension), so unlike
+  # the app/NE it needs **no provisioning profile** — just an identity. Debug =
+  # Apple Development, Release = Developer ID (inherited from settings.configs).
+  # CFBundleIdentifier (from Helper/Info.plist, embedded in the binary) is what the
+  # app's `setCodeSigningRequirement` `identifier "…helper"` clause matches.
+  GreywatchHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Helper
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: $(GREYWATCH_HELPER_BUNDLE_ID)
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_HELPER_BUNDLE_ID)
+        INFOPLIST_FILE: Helper/Info.plist
+        # Embed Info.plist into the executable's __TEXT,__info_plist (no bundle).
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        # Re-declares NSXPCConnection.auditToken for PeerAuth's SR2 peer check.
+        SWIFT_OBJC_BRIDGING_HEADER: Helper/Bridging.h
+
+  # Installer plugin: the post-Install "Setup" section that walks the user through
+  # system-extension approval, proxy configuration, and CA trust by shelling out to
+  # the nested launcher, then launches the app. Loaded into Installer.app via
+  # `productbuild --plugins`; ordered after Install in InstallerSections.plist.
+  SetupPane:
+    type: bundle
+    platform: macOS
+    sources:
+      - path: InstallerSetupPane
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_BUNDLE_PREFIX).setuppane
+        PRODUCT_NAME: SetupPane
+        INFOPLIST_FILE: InstallerSetupPane/Info.plist
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: InstallerPlugins.framework
+
+  GreywatchEETests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      # Compile the units under test directly; they are dependency-free
+      # (Foundation only), so the bundle needs no app host (fast logic tests).
+      - path: Tests
+      - path: Shared/ProxyIPC.swift
+      - path: Shared/ProxyHealth.swift
+      - path: Shared/AppIdentifiers.swift
+      - path: GreywatchEE/SysexResult.swift
+      - path: GreywatchEE/ExtensionStartError.swift
+      - path: GreywatchEE/TrustedRoots.swift
+      - path: GreywatchEE/CAEnvPlan.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_BUNDLE_PREFIX).tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO

@@ -58,9 +58,9 @@ of this authority does not leave the device.
 
 | Path | Content |
 |---|---|
-| `greywall/ee/darwin` | macOS app, system extensions, installer |
-| `greywall/ee/linux` | Linux daemon `greywatchd`, packages |
-| `greywall/internal/ee` | Shared capture code |
+| `greywall/darwin` | macOS app, system extensions, installer |
+| `greywall/linux` | Linux daemon `greywatchd`, packages |
+| `greywall/internal` | Shared capture code |
 | `greyproxy/` | Rule engine, event format, protocol dissectors |
 | `local/` | Local store, writer, local API, MCP helper `greywatch-ai` |
 | `app/` | Desktop app (Tauri 2 and React) |
@@ -132,8 +132,8 @@ platform directory has the details.
 
 - The **Docs** page of the desktop app: profiles, AI agents (MCP), capture
   audit. The source is in `app/src/docs`.
-- `greywall/ee/linux/README.md`
-- `greywall/ee/darwin/DESIGN.md`, `RULES.md`, `THREAT-MODEL.md`
+- `greywall/linux/README.md`
+- `greywall/darwin/DESIGN.md`, `RULES.md`, `THREAT-MODEL.md`
 
 ## License
 

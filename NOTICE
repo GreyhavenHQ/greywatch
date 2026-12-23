@@ -6,8 +6,8 @@ with these exceptions.
 
 1. BPF programs
 
-The BPF programs in greywall/ee/linux/internal/attrib/bpf and
-greywall/ee/linux/internal/fsmon/bpf have a dual license,
+The BPF programs in greywall/linux/internal/attrib/bpf and
+greywall/linux/internal/fsmon/bpf have a dual license,
 BSD-2-Clause OR GPL-2.0-only, as the header of each file states. The Linux
 kernel loads these programs only with a license that is compatible with the
 GPL.

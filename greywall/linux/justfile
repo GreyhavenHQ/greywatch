@@ -1,0 +1,61 @@
+# Linux EE endpoint: build, test, package. Run from greywall/linux.
+root := justfile_directory() / ".."
+out := justfile_directory() / "out"
+version := env_var_or_default("VERSION", "0.0.1")
+image := "greywatch-ee-test"
+ldflags := "-s -w -X main.version=" + version
+# Go build tags.
+tags := ""
+
+default:
+    @just --list
+
+# Build static daemon + CLI for amd64 and arm64 into out/.
+build:
+    mkdir -p {{out}}
+    for arch in amd64 arm64; do \
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -C {{root}} -trimpath -tags "{{tags}}" -ldflags "{{ldflags}}" -o {{out}}/greywatchd-$arch ./linux/cmd/greywatchd; \
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -C {{root}} -trimpath -tags "{{tags}}" -ldflags "{{ldflags}}" -o {{out}}/greywatchctl-$arch ./linux/cmd/greywatchctl; \
+    done
+
+# Unit tests (cross-platform parts run anywhere; run `docker-test` for Linux).
+test:
+    go test -C {{root}} -race ./linux/... ./internal/...
+
+# Build the test image (Go + nftables + certutil).
+docker-image:
+    docker build -t {{image}} {{justfile_directory()}}/testing
+
+# Full Linux test run in a privileged container: unit + nftables + fanotify +
+# sock_diag and eBPF. Network changes stay in the container namespace.
+# Set GREYWATCH_NET_TESTS=1 to include the outbound redirect test.
+docker-test: docker-image
+    docker run --rm --privileged --pid host --cgroupns host --tmpfs /mnt/fstest:rw,exec \
+      -v {{root}}/..:/w -w /w/greywall -v "$(go env GOMODCACHE)":/go/pkg/mod \
+      -e GOFLAGS=-buildvcs=false -e GREYWATCH_PRIV_TESTS=1 -e GREYWATCH_FS_TEST_ROOT=/mnt/fstest \
+      -e GREYWATCH_NET_TESTS="${GREYWATCH_NET_TESTS:-}" \
+      {{image}} go test -count=1 -race ./linux/... ./internal/...
+    docker run --rm --cap-drop ALL \
+      -v {{root}}/..:/w -w /w/greywall -v "$(go env GOMODCACHE)":/go/pkg/mod \
+      -e GOFLAGS=-buildvcs=false -e GREYWATCH_BPF_DENIED=1 \
+      {{image}} go test -count=1 -run TestEBPFUnavailable ./linux/internal/attrib
+
+# Regenerate the checked-in little-endian BPF objects and Go bindings.
+bpf-gen: docker-image
+    docker run --rm -v {{root}}/..:/w -w /w/greywall \
+      -v "$(go env GOMODCACHE)":/go/pkg/mod -e GOFLAGS=-buildvcs=false \
+      {{image}} go generate ./linux/...
+
+# .deb + .rpm for both architectures (needs nfpm).
+pkg:
+    VERSION={{version}} {{justfile_directory()}}/packaging/build.sh
+
+fmt:
+    go run -C {{root}} mvdan.cc/gofumpt@latest -w linux internal
+
+lint:
+    cd {{root}} && GOOS=linux golangci-lint run ./linux/... ./internal/...
+
+clean:
+    rm -rf {{out}}
+
