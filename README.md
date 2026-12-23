@@ -1,49 +1,69 @@
 # Greywatch
 
-**See what your AI agents do on your computer.** Greywatch records what
-Claude Code, Codex, Cursor and other programs send, read, run and change, and
-keeps the record on the same computer.
+Greywatch is a desktop app that shows you what AI coding agents do on your
+computer. You run Claude Code, Codex or Cursor as you normally would, and it
+keeps a log of the commands they run, the files they change, the hosts they
+connect to and what they send to the model.
 
-No server. No account. The captured data stays on the device, unless you
-connect an AI model to it (see **Ask** below).
+The log stays on your computer. There is no account to create and no server
+behind it. Nothing in it goes to an AI model unless you connect one yourself
+(see "Ask" under [Features](#features)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-timeline-dark.png">
   <img src="docs/images/agent-timeline-light.png" alt="A Claude Code session as a timeline: the prompt, the reply, the command that the agent ran, and its processes and connections">
 </picture>
 
-*One agent session, step by step: each model call, and the commands, file
-changes and connections that followed it. The screenshots show sample data.*
-
-[Install](#install) · [What it records](#what-it-records) · [Build from source](#build-from-source) · [License](#license)
+*A Claude Code session in the timeline. All screenshots on this page use
+sample data.*
 
 ## Why
 
-An AI agent runs with your rights. It can read your SSH keys, change your
-shell profile and send data to any host. Greywatch answers three questions:
+Coding agents run under your user account, so they can read whatever you can:
+SSH keys, cloud credentials, your shell config. Usually that's fine. But it's
+hard to tell afterwards what an agent actually touched, because its own output
+only shows part of the story.
 
-- **What did the agent do?** Its commands, files, hosts and model calls, in
-  order.
-- **Did it touch something it should not?** Reads of keys and credentials,
-  and changes outside its project folder, get a flag.
-- **Can I stop it?** File rules deny reads and changes, for one program or
-  for all.
+Greywatch watches from the operating system instead. You see the agent's
+commands and also what those commands did, like a test run that reads
+`~/.aws/credentials` or an install script that connects to a host you've never
+heard of.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sensitive-files-dark.png">
   <img src="docs/images/sensitive-files-light.png" alt="The Files page: reads of AWS credentials, an SSH key and other sensitive files, with the program and the result; one read is denied">
 </picture>
 
-*Sensitive files: which program read or changed a key, a credential or a
-startup file, and if a rule denied it. "Block this" starts a new rule.*
+*Who read or changed a sensitive file. At the top, a rule has blocked a second
+read of the AWS credentials.*
+
+If you'd rather not have that happen again, you can block it. File rules apply
+to one program or to all of them, and there are presets for the common cases,
+such as secrets and shell startup files. If you're not sure about a rule, set
+it to "Watch" first and see what it would have caught.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/file-rules-dark.png">
   <img src="docs/images/file-rules-light.png" alt="The Rules page: presets for Claude Code that block reading secrets, changes to shell and startup files, and deletes outside a chosen folder">
 </picture>
 
-*File rules: turn on a preset, or write your own rule. "Watch" only reports,
-"Block" stops the operation.*
+*File rules for Claude Code.*
+
+The Activity page lists network connections, with the program that made each
+one and how much it sent:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/activity-dark.png">
+  <img src="docs/images/activity-light.png" alt="The Activity page: connections of Claude Code, Codex, node and npm with host, encryption and bytes">
+</picture>
+
+And because Greywatch reads the requests to the AI services, you can go back to
+any conversation with its prompts, replies and tool calls:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/conversation-dark.png">
+  <img src="docs/images/conversation-light.png" alt="An AI conversation: the prompt of the user, the replies of the assistant, and its tool calls with token counts">
+</picture>
 
 ## Features
 
@@ -58,26 +78,6 @@ startup file, and if a rule denied it. "Block this" starts a new rule.*
   you configure (any OpenAI-compatible URL).
 - **Check.** The capture audit lists what Greywatch could not record, and
   why.
-
-### Every connection
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/activity-dark.png">
-  <img src="docs/images/activity-light.png" alt="The Activity page: connections of Claude Code, Codex, node and npm with host, encryption and bytes">
-</picture>
-
-*The Activity page: which program connected to which host, how much it sent,
-and if the key exchange is post-quantum.*
-
-### Every conversation
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/conversation-dark.png">
-  <img src="docs/images/conversation-light.png" alt="An AI conversation: the prompt of the user, the replies of the assistant, and its tool calls with token counts">
-</picture>
-
-*A conversation, read from the captured requests: prompts, replies, tool calls
-and token counts.*
 
 ## Install
 
