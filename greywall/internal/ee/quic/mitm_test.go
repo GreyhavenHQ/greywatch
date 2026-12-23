@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -117,7 +118,7 @@ func serveTestMITM(t *testing.T, upstream http.RoundTripper, gate Gate) (*http3.
 	}
 	t.Cleanup(func() { _ = pc.Close() })
 	frames := make(chan endpointwire.HTTPTxnFrame, 4)
-	h := Handler("127.0.0.1", 443, "api.anthropic.com", gate, nil, func(tx Transaction) {
+	h := Handler("127.0.0.1", 443, "api.anthropic.com", 0, gate, nil, func(tx Transaction) {
 		frames <- Frame(tx, FrameOptions{SessionID: "s"})
 	}, upstream, t.Logf)
 	go func() { _ = Serve(pc, ca, "api.anthropic.com", h) }()
@@ -416,5 +417,27 @@ func TestCaptureSinkTail_OneByteOverCapShipsTail(t *testing.T) {
 	}
 	if !bytes.Equal(got, src[len(src)-len(got):]) {
 		t.Error("tail is not a contiguous suffix of the body")
+	}
+}
+
+// A sink's own cap replaces BodyCap, for both bodies of the frame.
+func TestFrameBodyLimit(t *testing.T) {
+	const limit = BodyCap * 2
+	var reqCap, respCap bytes.Buffer
+	sink := NewCaptureSinkMax(&reqCap, limit)
+	_, _ = sink.Write(fillPattern(limit + 10))
+	_, _ = NewCaptureSinkMax(&respCap, limit).Write(fillPattern(limit))
+	h := http.Header{"Content-Type": {"application/json"}}
+	req := httptest.NewRequest(http.MethodPost, "https://h.example/x", nil)
+	req.Header = h
+	p := Frame(Transaction{
+		Request: req, RequestBody: reqCap.Bytes(), RequestSink: sink,
+		Response: &http.Response{StatusCode: 200, Header: h}, ResponseBody: respCap.Bytes(),
+	}, FrameOptions{}).Payload
+	if len(p.RequestBody) != limit || !p.RequestBodyTruncated || len(p.RequestBodyTail) != TailCap {
+		t.Errorf("request: %d bytes, truncated %v, tail %d", len(p.RequestBody), p.RequestBodyTruncated, len(p.RequestBodyTail))
+	}
+	if len(p.ResponseBody) != limit || p.ResponseBodyTruncated {
+		t.Errorf("response: %d bytes, truncated %v", len(p.ResponseBody), p.ResponseBodyTruncated)
 	}
 }

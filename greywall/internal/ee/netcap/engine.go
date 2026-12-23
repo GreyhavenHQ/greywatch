@@ -60,29 +60,7 @@ func (c *Capture) initEngine() error {
 				local.Result, local.Rule = engine.ResultDeny, tx.LocalRule
 			}
 			local.TLS = tx.TLS // device-only
-			c.sink.HTTPTxn(endpointwire.HTTPTxnFrame{
-				TS:        time.Now().UnixMilli(),
-				Kind:      endpointwire.HTTPTxnKind,
-				SessionID: tx.SessionID,
-				Local:     local,
-				Payload: endpointwire.HTTPTxnPayload{
-					RequestID:             tx.RequestID,
-					Method:                tx.Method,
-					Host:                  tx.Host,
-					URI:                   tx.URI,
-					Proto:                 tx.Proto,
-					StatusCode:            tx.StatusCode,
-					DurationMs:            tx.DurationMs,
-					DestIP:                tx.DestIP,
-					DestPort:              tx.DestPort,
-					RequestHeaders:        map[string][]string(tx.RequestHeaders),
-					ResponseHeaders:       map[string][]string(tx.ResponseHeaders),
-					RequestBody:           tx.RequestBody,
-					RequestBodyTruncated:  tx.RequestBodyTruncated,
-					ResponseBody:          tx.ResponseBody,
-					ResponseBodyTruncated: tx.ResponseBodyTruncated,
-				},
-			})
+			c.sink.HTTPTxn(txnFrame(tx, local))
 		},
 	}
 	if c.opts.ConfigureEngine != nil {
@@ -97,6 +75,36 @@ func (c *Capture) initEngine() error {
 	e.EnableRequestEnforcement()
 	c.eng = e
 	return nil
+}
+
+// txnFrame is the frame of one decrypted request, tagged for its user.
+func txnFrame(tx engine.Transaction, local *endpointwire.LocalTag) endpointwire.HTTPTxnFrame {
+	return endpointwire.HTTPTxnFrame{
+		TS:        time.Now().UnixMilli(),
+		Kind:      endpointwire.HTTPTxnKind,
+		SessionID: tx.SessionID,
+		Local:     local,
+		Payload: endpointwire.HTTPTxnPayload{
+			RequestID:            tx.RequestID,
+			Method:               tx.Method,
+			Host:                 tx.Host,
+			URI:                  tx.URI,
+			Proto:                tx.Proto,
+			StatusCode:           tx.StatusCode,
+			DurationMs:           tx.DurationMs,
+			DestIP:               tx.DestIP,
+			DestPort:             tx.DestPort,
+			RequestHeaders:       map[string][]string(tx.RequestHeaders),
+			ResponseHeaders:      map[string][]string(tx.ResponseHeaders),
+			RequestBody:          tx.RequestBody,
+			RequestBodyTruncated: tx.RequestBodyTruncated,
+			// The end of a cut request: the session id of a long Claude Code
+			// conversation and its newest turns are there.
+			RequestBodyTail:       tx.RequestBodyTail,
+			ResponseBody:          tx.ResponseBody,
+			ResponseBodyTruncated: tx.ResponseBodyTruncated,
+		},
+	}
 }
 
 // SetMITMCA hands the engine the daemon-minted CA (cert + key PEM). Call before

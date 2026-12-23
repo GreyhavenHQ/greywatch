@@ -19,6 +19,9 @@ type Query struct {
 	// the destination IP when the value can be part of one (hostOrIP).
 	Host, Domain string
 	Contains     bool
+	// Exe (http) filters by program name, as Host does; Session (http) by one
+	// run of a program (exact).
+	Exe, Session string
 	// PathPrefix (fs) keeps events under this folder ("/Users/me/src/").
 	PathPrefix string
 	// Text (fs) keeps events whose path, rename target or program (exe)
@@ -440,6 +443,13 @@ func (s *Store) HTTP(q Query) ([]HTTPEvent, *Cursor, error) {
 		if q.Host != "" {
 			c, a := q.hostOrIP("h.host", "h.dest_ip", q.Host)
 			extra, args = append(extra, c), append(args, a...)
+		}
+		if q.Exe != "" {
+			c, a := q.strMatch("h.exe", q.Exe)
+			extra, args = append(extra, c), append(args, a)
+		}
+		if q.Session != "" {
+			extra, args = append(extra, "se.s = ?"), append(args, q.Session)
 		}
 		args = append(args, need)
 		rows, err := f.db.Query(`SELECT h.id, h.ts, h.seq, se.s, IFNULL(h.request_id,''), m.s, ho.s, h.uri, p.s,

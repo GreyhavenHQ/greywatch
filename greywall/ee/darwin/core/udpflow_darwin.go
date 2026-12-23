@@ -540,7 +540,7 @@ func startUDPMITM(fs *udpFlow, sni string, buffered [][]byte) {
 		defer fs.recovered()
 		// The SessionID (process tag) attributes each captured transaction to
 		// this flow, same as the TCP path.
-		if err := serveQUICMITM(adapter, fs.dstIP, fs.dstPort, sni, sessionID(fs.pid, fs.pidVersion), capture, upstream, fs.kex.Load()); err != nil {
+		if err := serveQUICMITM(adapter, fs.dstIP, fs.dstPort, sni, sessionID(fs.pid, fs.pidVersion), localLayers.Get(fs.uid).MaxBodyBytes(), capture, upstream, fs.kex.Load()); err != nil {
 			logf(catCore, "udp flow %d quic mitm ended: %v", fs.id, err)
 		}
 		fs.closeAndNotify()

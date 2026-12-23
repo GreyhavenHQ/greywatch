@@ -333,6 +333,7 @@ func (f *flow) relayMITM() {
 			return l.Flow(id, host).CaptureBodies
 		}
 		fl.LocalHold = localHold(l, id)
+		fl.MaxBodyBytes = l.MaxBodyBytes()
 	}
 	// Audit a failed handshake and learn the
 	// bypass when the client rejects the leaf or the server wants a client

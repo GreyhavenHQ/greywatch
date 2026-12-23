@@ -196,7 +196,7 @@ func nonEmpty(data []byte) []byte {
 }
 
 // putCapture is capture.put: only what it carries changes (all_bodies,
-// all_reads, the apps to turn off), so a stale view cannot undo other
+// all_reads, max_body_bytes, the apps to turn off), so a stale view cannot undo other
 // changes.
 func (s *Server) putCapture(w http.ResponseWriter, r *http.Request) {
 	if s.noLayer(w) {
@@ -209,8 +209,8 @@ func (s *Server) putCapture(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_request", err)
 		return
 	}
-	if put.AllBodies == nil && put.AllReads == nil && len(put.Remove) == 0 {
-		fail(w, http.StatusBadRequest, "bad_request", errors.New(`body needs "all_bodies", "all_reads" or "remove"`))
+	if put.AllBodies == nil && put.AllReads == nil && put.MaxBodyBytes == nil && len(put.Remove) == 0 {
+		fail(w, http.StatusBadRequest, "bad_request", errors.New(`body needs "all_bodies", "all_reads", "max_body_bytes" or "remove"`))
 		return
 	}
 	s.editLayer(w, r, true, func(data []byte) ([]byte, string, error) {

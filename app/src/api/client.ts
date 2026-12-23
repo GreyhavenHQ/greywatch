@@ -62,6 +62,9 @@ export const api = {
   post: async <T>(p: string, body?: unknown) => parse<T>(await call("POST", p, body)),
   /** DELETE: the shell allows it on /v1/rules/programs/{id} only. */
   del: async <T = void>(p: string) => parse<T>(await call("DELETE", p)),
+  /** Saves the matching HTTP requests with their bodies as <name>.har in Downloads; resolves to the file. */
+  saveTrafficExport: (params: Params, name: string) =>
+    invoke<string>("save_traffic_export", { query: path("", params).replace(/^\?/, ""), name }),
   saveAuditExport: (day: string) => invoke<string>("save_audit_export", { day }),
 };
 

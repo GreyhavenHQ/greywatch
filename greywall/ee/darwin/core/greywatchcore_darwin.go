@@ -654,6 +654,8 @@ func (fs *flowState) relayMITM() {
 		LocalCapture: func(host string) bool {
 			return localFlow(fs.uid, fs.getProfile().engineIdentity(), host).CaptureBodies
 		},
+		// The user's limit for one body.
+		MaxBodyBytes: localLayers.Get(fs.uid).MaxBodyBytes(),
 		// The local layer's request rules.
 		LocalHold: localHold(fs.uid, fs.getProfile().engineIdentity()),
 		// The upstream handshake's key exchange.

@@ -36,6 +36,7 @@ export function Activity({ focus }: { focus?: Focus }) {
   const [kind, setKind] = useState<Kind>(http || f?.kind === "http" ? "http" : "net");
   const range = useRange();
   const [host, setHost] = useState(f?.host ?? "");
+  const [exe, setExe] = useState("");
   const [hits, setHits] = useState(!!f?.hits);
   const [follow, setFollow] = useState(true);
   const [page, setPage] = useState<Rows>({ kind: "net", items: [], gen: 0 });
@@ -45,6 +46,9 @@ export function Activity({ focus }: { focus?: Focus }) {
   const live = useLive();
   // Typed filters query once typing stops, not per key.
   const qHost = useDebounced(host.trim(), 300);
+  const qExe = useDebounced(exe.trim(), 300);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string>();
   // Only the newest request may set rows: answers can come back out of order.
   const run = useRef(0);
   const busy = useRef(false);
@@ -63,7 +67,8 @@ export function Activity({ focus }: { focus?: Focus }) {
     from: after ? from.current : (from.current = range.from()),
     host: kind === "http" ? qHost : undefined,
     domain: kind === "net" ? qHost : undefined,
-    // The box narrows while typing: text in the host or domain.
+    exe: kind === "http" ? qExe : undefined,
+    // The boxes narrow while typing: text in the host, domain or program.
     match: "contains",
     hits,
     limit: LIMIT,
@@ -96,7 +101,31 @@ export function Activity({ focus }: { focus?: Focus }) {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, range.key, qHost, hits]);
+  }, [kind, range.key, qHost, qExe, hits]);
+  // The result line is about the export of these filters.
+  useEffect(() => setSaved(undefined), [kind, range.key, host, exe]);
+
+  /** Saves every request that the filters select, not only the loaded rows. */
+  const exportHTTP = async () => {
+    setSaving(true);
+    setSaved(undefined);
+    try {
+      const at = new Date();
+      const p2 = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${at.getFullYear()}${p2(at.getMonth() + 1)}${p2(at.getDate())}-${p2(at.getHours())}${p2(at.getMinutes())}${p2(at.getSeconds())}`;
+      const name = ["greywatch-traffic", exe.trim(), stamp].filter(Boolean).join("-");
+      const file = await api.saveTrafficExport(
+        { from: range.from(), host: host.trim(), exe: exe.trim(), match: "contains" },
+        name,
+      );
+      setSaved(`Saved to ${file}. The file is not encrypted.`);
+      setError(undefined);
+    } catch (e) {
+      setError(asApiError(e));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // New rows stored: refresh only while the user looks at the first page.
   // Not while a page loads: a reload would drop a "load more" in flight.
@@ -110,15 +139,26 @@ export function Activity({ focus }: { focus?: Focus }) {
       <div className="tb">
         <Segmented items={TABS} value={kind} onChange={setKind} />
         <SearchField value={host} onChange={setHost} placeholder={kind === "net" ? "Domain or IP" : "Host or IP"} width={200} />
+        {kind === "http" && <SearchField value={exe} onChange={setExe} placeholder="Program" width={140} />}
         <button className={hits ? "toggle on" : "toggle"} onClick={() => setHits((h) => !h)} title="Only events a rule decided (not observe)">
           Rule hits
         </button>
         <label className="check" title="Refresh when new rows are stored">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Live
         </label>
+        {kind === "http" && (
+          <button
+            disabled={saving}
+            onClick={() => void exportHTTP()}
+            title="Save the requests that the program, host and time filters select, with headers and bodies, as a HAR file in Downloads"
+          >
+            {saving ? "Exporting…" : "Export"}
+          </button>
+        )}
         <span className="tb-count">{countText(rows.length, unit[0], unit[1], !!next)}</span>
       </div>
       <ErrorLine error={error} />
+      {saved && <p className="note">{saved}</p>}
       <div className="pane">
         {kind === "net" && <NetTable rows={rows as NetEvent[]} />}
         {kind === "http" && (

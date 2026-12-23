@@ -341,3 +341,31 @@ func TestMITMCapture_BodyCap(t *testing.T) {
 		t.Errorf("body len = %d, want 16", len(got.RequestBody))
 	}
 }
+
+// A flow's own limit replaces the engine's. With the largest one (2 MiB) a
+// body one byte longer is still flagged, and the request keeps its real end.
+func TestMITMCapture_FlowBodyLimit(t *testing.T) {
+	const limit = 2 << 20
+	for _, extra := range []int{0, 1, 200 << 10} {
+		body := strings.Repeat("x", limit+extra-3) + "END"
+		req := "POST /big HTTP/1.1\r\nHost: svc.test.internal\r\nContent-Type: application/json\r\n" +
+			"Content-Length: " + strconv.Itoa(len(body)) + "\r\nConnection: close\r\n\r\n" + body
+		txs := captureRoundTrips(t, MITMCaptureConfig{Bodies: true, MaxBodyBytes: 16}, req,
+			func(t *testing.T, leaf tls.Certificate) (string, int) {
+				return upstreamTLSRespondBody(t, leaf, "application/json", body)
+			}, nil, func(f *Flow) { f.MaxBodyBytes = limit })
+		if len(txs) != 1 {
+			t.Fatalf("+%d: %d transactions, want 1", extra, len(txs))
+		}
+		got, cut := txs[0], extra > 0
+		if len(got.RequestBody) != limit || len(got.ResponseBody) != limit {
+			t.Errorf("+%d: kept %d and %d bytes, want %d", extra, len(got.RequestBody), len(got.ResponseBody), limit)
+		}
+		if got.RequestBodyTruncated != cut || got.ResponseBodyTruncated != cut {
+			t.Errorf("+%d: truncated %v and %v, want %v", extra, got.RequestBodyTruncated, got.ResponseBodyTruncated, cut)
+		}
+		if cut != strings.HasSuffix(string(got.RequestBodyTail), "END") {
+			t.Errorf("+%d: tail of %d bytes does not end the body", extra, len(got.RequestBodyTail))
+		}
+	}
+}

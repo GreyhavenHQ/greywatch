@@ -232,6 +232,9 @@ func (e *Engine) Handle(ctx context.Context, client net.Conn, f Flow) (err error
 	if f.SessionID != "" {
 		ctx = xctx.ContextWithFlowSessionID(ctx, xctx.FlowSessionID(f.SessionID))
 	}
+	if f.MaxBodyBytes > 0 {
+		ctx = mitm.WithMaxBodyBytes(ctx, f.MaxBodyBytes)
+	}
 	if f.OnTLSFailure != nil {
 		ctx = mitm.WithTLSFailureHook(ctx, f.OnTLSFailure)
 	}

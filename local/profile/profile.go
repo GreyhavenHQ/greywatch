@@ -44,6 +44,15 @@ const (
 	MaxIDBytes     = 128
 )
 
+// The size of a captured body (File.MaxBodyBytes): the default, which is also
+// the least, and the most. The HTTPS recorder keeps no more than the most
+// (sniffing.MaxBodySize), and on macOS one frame has to hold a request and a
+// response of that size (endpointwire.MaxFrameBytes).
+const (
+	DefaultMaxBodyBytes = 256 << 10
+	LimitMaxBodyBytes   = 2 << 20
+)
+
 // File is the local layer as stored on disk (one per user).
 type File struct {
 	Version  int             `json:"version"`
@@ -52,6 +61,9 @@ type File struct {
 	// SensitivePaths are added to DefaultSensitivePaths: reads under them are
 	// captured for every process, one row per read.
 	SensitivePaths []string `json:"sensitive_paths,omitempty"`
+	// MaxBodyBytes is the most that is kept of one request or response body,
+	// for every program; 0: DefaultMaxBodyBytes.
+	MaxBodyBytes int `json:"max_body_bytes,omitempty"`
 	// AllPrograms is the all-programs file rule chain.
 	AllPrograms *AllPrograms `json:"all_programs,omitempty"`
 }
@@ -86,6 +98,15 @@ type DefaultSettings struct {
 	ExcludePaths []string `json:"exclude_paths,omitempty"`
 	// FsReads also reports read-only opens (off).
 	FsReads bool `json:"fs_reads,omitempty"`
+}
+
+// BodyLimit is the most that is kept of one body (MaxBodyBytes, or the
+// default).
+func (f *File) BodyLimit() int {
+	if f.MaxBodyBytes == 0 {
+		return DefaultMaxBodyBytes
+	}
+	return f.MaxBodyBytes
 }
 
 // Parse decodes and validates a local layer file. Unknown fields are errors,
@@ -124,6 +145,9 @@ func (f *File) ValidateHome(home string) error { return f.validate(home) }
 func (f *File) validate(home string) error {
 	if f.Version != 1 {
 		return fmt.Errorf("profile: version %d, want 1", f.Version)
+	}
+	if n := f.MaxBodyBytes; n != 0 && (n < DefaultMaxBodyBytes || n > LimitMaxBodyBytes) {
+		return fmt.Errorf("max_body_bytes %d: want %d to %d", n, DefaultMaxBodyBytes, LimitMaxBodyBytes)
 	}
 	if err := checkPaths("sensitive_paths", f.SensitivePaths); err != nil {
 		return err

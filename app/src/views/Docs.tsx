@@ -1,5 +1,6 @@
 import { useState } from "react";
 import audit from "../docs/audit.md?raw";
+import traffic from "../docs/export.md?raw";
 import mcp from "../docs/mcp.md?raw";
 import profiles from "../docs/profiles.md?raw";
 import { Markdown } from "../markdown";
@@ -10,6 +11,7 @@ import { Segmented } from "../ui";
 const PAGES = [
   { key: "profiles", label: "Profiles", text: profiles },
   { key: "mcp", label: "AI agents (MCP)", text: mcp },
+  { key: "export", label: "Traffic export", text: traffic },
   { key: "audit", label: "Capture audit", text: audit },
 ] as const;
 type Page = (typeof PAGES)[number]["key"];

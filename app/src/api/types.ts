@@ -241,6 +241,7 @@ export interface BodyCapture {
   all_reads: boolean;
   reads_off: string[];
   default_disabled?: boolean;
+  max_body_bytes?: number;
   apps: BodyApp[];
   app?: string;
   owner?: BodyOwner;
@@ -249,6 +250,7 @@ export interface BodyCapture {
 export interface BodyCapturePut {
   all_bodies?: boolean;
   all_reads?: boolean;
+  max_body_bytes?: number;
   remove?: string[];
 }
 

@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+
+	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
 )
 
 // The extensions hand the host app their captured frames as NDJSON batches.
@@ -43,7 +45,7 @@ func (s *frameSink[F]) end() {
 // each stops the batch.
 func scanFrames[F any](ndjson []byte, what string, each func(fr F, line []byte) error) error {
 	sc := bufio.NewScanner(bytes.NewReader(ndjson))
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	sc.Buffer(make([]byte, 0, 64*1024), endpointwire.MaxFrameBytes+1) // and the newline
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())
 		if len(line) == 0 {

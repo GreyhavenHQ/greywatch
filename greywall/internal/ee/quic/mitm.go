@@ -32,8 +32,8 @@ import (
 // round-trip each request to the real server and capture the transaction.
 // Capture-only: requests and responses are relayed unchanged and in full.
 
-// BodyCap is the per-body capture cap (the TCP MITM's order of magnitude);
-// past it the body is cut and flagged truncated.
+// BodyCap is the default per-body capture cap (as the TCP MITM's); past the
+// cap the body is cut and flagged truncated.
 const BodyCap = 256 << 10
 
 // CA is a parsed MITM CA.
@@ -93,9 +93,11 @@ func ForgeLeaf(certPEM, keyPEM []byte, sni string) (tls.Certificate, error) {
 }
 
 // CapBody caps a captured body at BodyCap, reporting whether it was cut.
-func CapBody(b []byte) ([]byte, bool) {
-	if len(b) > BodyCap {
-		return b[:BodyCap], true
+func CapBody(b []byte) ([]byte, bool) { return capBody(b, BodyCap) }
+
+func capBody(b []byte, limit int) ([]byte, bool) {
+	if len(b) > limit {
+		return b[:limit], true
 	}
 	return b, false
 }
@@ -130,13 +132,17 @@ func RedactHeaders(h http.Header) map[string][]string {
 // CaptureBody caps body when its Content-Type is allowed (types: prefixes;
 // nil means DefaultBodyContentTypes); otherwise it isn't captured.
 func CaptureBody(contentType string, body []byte, types []string) ([]byte, bool) {
+	return captureBody(contentType, body, types, BodyCap)
+}
+
+func captureBody(contentType string, body []byte, types []string, limit int) ([]byte, bool) {
 	if types == nil {
 		types = DefaultBodyContentTypes
 	}
 	ct := strings.ToLower(contentType)
 	for _, p := range types {
 		if strings.HasPrefix(ct, p) {
-			return CapBody(body)
+			return capBody(body, limit)
 		}
 	}
 	return nil, false
@@ -151,7 +157,7 @@ func reqID() string {
 // Transaction is one reconstructed HTTP/3 round trip.
 type Transaction struct {
 	Request      *http.Request
-	RequestBody  []byte // capped head (BodyCap+1)
+	RequestBody  []byte // capped head (the sink's cap+1)
 	RequestSink  *CaptureSink
 	Response     *http.Response
 	ResponseBody []byte
@@ -174,8 +180,9 @@ type FrameOptions struct {
 // (a compressed slice can't be decoded), as the TCP MITM ships them.
 func Frame(tx Transaction, o FrameOptions) endpointwire.HTTPTxnFrame {
 	req, resp := tx.Request, tx.Response
-	rb, rbt := CaptureBody(req.Header.Get("Content-Type"), tx.RequestBody, o.ContentTypes)
-	sb, sbt := CaptureBody(resp.Header.Get("Content-Type"), tx.ResponseBody, o.ContentTypes)
+	limit := tx.RequestSink.limit() // one cap for both bodies
+	rb, rbt := captureBody(req.Header.Get("Content-Type"), tx.RequestBody, o.ContentTypes, limit)
+	sb, sbt := captureBody(resp.Header.Get("Content-Type"), tx.ResponseBody, o.ContentTypes, limit)
 	var reqTail []byte
 	if rbt {
 		if enc := strings.ToLower(strings.TrimSpace(req.Header.Get("Content-Encoding"))); enc == "" || enc == "identity" {
@@ -227,7 +234,7 @@ func Frame(tx Transaction, o FrameOptions) endpointwire.HTTPTxnFrame {
 // that keeps the true final bytes of a request body past the head cap.
 const TailCap = 128 * 1024
 
-// CaptureSink is an io.Writer that keeps at most BodyCap+1 head bytes in
+// CaptureSink is an io.Writer that keeps at most its cap+1 head bytes in
 // buf, silently discarding the rest, plus a rolling TailCap-byte tail of
 // everything past the head so the true end of an over-cap body survives
 // (request_body_tail). Used as the sink of an io.TeeReader so a body can be
@@ -242,14 +249,28 @@ type CaptureSink struct {
 	tailPos     int
 	tailWritten int
 	total       int // every byte seen, including those discarded past the head
+	max         int // the cap; 0: BodyCap
 }
 
-func NewCaptureSink(buf *bytes.Buffer) *CaptureSink { return &CaptureSink{buf: buf} }
+// NewCaptureSink is a sink with the default cap.
+func NewCaptureSink(buf *bytes.Buffer) *CaptureSink { return NewCaptureSinkMax(buf, 0) }
+
+// NewCaptureSinkMax is a sink with the cap max (<= 0: BodyCap).
+func NewCaptureSinkMax(buf *bytes.Buffer, max int) *CaptureSink {
+	return &CaptureSink{buf: buf, max: max}
+}
+
+func (s *CaptureSink) limit() int {
+	if s == nil || s.max <= 0 {
+		return BodyCap
+	}
+	return s.max
+}
 
 func (s *CaptureSink) Write(p []byte) (int, error) {
 	s.total += len(p)
 	c := p
-	if room := BodyCap + 1 - s.buf.Len(); room > 0 {
+	if room := s.limit() + 1 - s.buf.Len(); room > 0 {
 		if len(c) > room {
 			s.buf.Write(c[:room])
 			c = c[room:]
@@ -285,7 +306,7 @@ func (s *CaptureSink) writeTail(c []byte) {
 }
 
 // Tail returns the final min(TailCap, total) bytes of the body in order, or
-// nil when the body fit the SHIPPED head (capBody's BodyCap) and therefore
+// nil when the body fit the SHIPPED head (the cap) and therefore
 // already ends where the body ends.
 //
 // The window is supplemented from the head buffer whenever the ring holds fewer
@@ -301,13 +322,13 @@ func (s *CaptureSink) writeTail(c []byte) {
 //
 // The cost is that a body just over the cap now ships up to TailCap bytes
 // it already sent in the head. That is bounded (the tail is never larger than
-// TailCap, so head+tail stays ≤ BodyCap+TailCap), it only applies
+// TailCap, so head+tail stays ≤ cap+TailCap), it only applies
 // to bodies that were truncated, and it is counted against the capture buffer's
 // byte budget in frameSize — the alternative, supplementing by some "big
 // enough" margin instead, needs a constant the endpoint cannot derive, because
 // only the dissector knows how long the things it matches are.
 func (s *CaptureSink) Tail() []byte {
-	if s == nil || s.total <= BodyCap {
+	if s == nil || s.total <= s.limit() {
 		return nil
 	}
 	ring := min(s.tailWritten, TailCap)
@@ -333,9 +354,9 @@ type Gate func(host string) (capture bool)
 // the gate admits to onTxn. Relaying is lossless and streamed: a tee keeps
 // only a bounded prefix (and the request's tail) for capture; capture never
 // bounds the relay. hold, when set, decides each request first (request
-// rules): true answers 403 without contacting the server. logf may be
-// nil.
-func Handler(dstIP string, dstPort int, sni string, gate Gate, hold func(*http.Request) bool, onTxn func(tx Transaction), upstream http.RoundTripper, logf func(string, ...any)) http.Handler {
+// rules): true answers 403 without contacting the server. maxBody caps each
+// captured body (<= 0: BodyCap). logf may be nil.
+func Handler(dstIP string, dstPort int, sni string, maxBody int, gate Gate, hold func(*http.Request) bool, onTxn func(tx Transaction), upstream http.RoundTripper, logf func(string, ...any)) http.Handler {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
@@ -348,7 +369,7 @@ func Handler(dstIP string, dstPort int, sni string, gate Gate, hold func(*http.R
 		}
 
 		var reqCap bytes.Buffer
-		reqSink := NewCaptureSink(&reqCap)
+		reqSink := NewCaptureSinkMax(&reqCap, maxBody)
 		// The MITM forwards to the server the client was talking to (its SNI,
 		// dialed at the flow's original address): not attacker-chosen.
 		out, err := http.NewRequestWithContext(r.Context(), r.Method, "https://"+sni+r.URL.RequestURI(), io.TeeReader(r.Body, reqSink)) //nolint:gosec // see above
@@ -375,7 +396,7 @@ func Handler(dstIP string, dstPort int, sni string, gate Gate, hold func(*http.R
 		w.WriteHeader(resp.StatusCode)
 
 		var respCap bytes.Buffer
-		if _, err := io.Copy(w, io.TeeReader(resp.Body, NewCaptureSink(&respCap))); err != nil {
+		if _, err := io.Copy(w, io.TeeReader(resp.Body, NewCaptureSinkMax(&respCap, maxBody))); err != nil {
 			logf("quic mitm relay %s:%d: %v", dstIP, dstPort, err)
 		}
 		if fl, ok := w.(http.Flusher); ok {

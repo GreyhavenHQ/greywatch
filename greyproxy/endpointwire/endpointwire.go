@@ -10,8 +10,10 @@ package endpointwire
 import "encoding/json"
 
 // MaxFrameBytes is the frame size limit: an endpoint must not produce a larger
-// event frame.
-const MaxFrameBytes = 1 << 20
+// event frame. An HTTP frame holds a request and a response body of 2 MiB (the
+// largest capture limit) and the request's tail, in base64 (5.5 MiB), and
+// leaves room for the headers and a dissected conversation.
+const MaxFrameBytes = 8 << 20
 
 // NetEventKind is the only event kind the net stream carries.
 const NetEventKind = "net"

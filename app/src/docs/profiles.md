@@ -56,6 +56,7 @@ Only one profile records a program. If a program matches two profiles, the first
 - `version` is always `1`.
 - `profiles` is your list of profiles, in order.
 - `default_profile` changes the default profile (see below).
+- `max_body_bytes` is the most that Greywatch keeps of one request or response body, for every program: `262144` (256 KiB, the default) to `2097152` (2 MiB). This is the **Maximum body size** in Settings → Body capture. It applies to new connections. With a larger size, Greywatch can lose some requests when many large bodies arrive at the same time. Apps that Greywatch reads through the key log (Settings → Decryption) have fixed limits of their own.
 - `sensitive_paths` adds folders or files to the sensitive list.
 - `all_programs` holds the file rules for all programs. The **Rules** page writes it.
 

@@ -352,6 +352,7 @@ func (s *Server) routes() http.Handler {
 	handle("GET /v1/events/http", s.eventsHTTP)
 	handle("GET /v1/events/stream", s.stream)
 	handle("GET /v1/http/{day}/{id}/content", s.httpContent)
+	handle("GET /v1/http/export", s.httpExport)
 	handle("GET /v1/conversations", s.conversations)
 	handle("GET /v1/conversations/{id}", s.conversation)
 	handle("GET /v1/search", s.search)
@@ -478,6 +479,7 @@ func query(r *http.Request) (store.Query, error) {
 	q.Limit = int(min(max(lim, 0), 1000))
 	v := r.URL.Query()
 	q.Host, q.Domain, q.PathPrefix = v.Get("host"), v.Get("domain"), v.Get("path_prefix")
+	q.Exe, q.Session = v.Get("exe"), v.Get("session")
 	q.Hits = v.Get("hits") == "1" || v.Get("hits") == "true"
 	q.Contains = v.Get("match") == "contains"
 	if q.After, err = decodeCursor(v.Get("after")); err != nil {

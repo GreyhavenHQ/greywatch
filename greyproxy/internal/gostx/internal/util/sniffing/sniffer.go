@@ -44,9 +44,11 @@ const (
 	DefaultReadTimeout = 30 * time.Second
 
 	// DefaultBodySize is the default HTTP body or websocket frame size to record.
-	DefaultBodySize = 2 * 1024 * 1024 // 2MB
-	// MaxBodySize is the maximum HTTP body or websocket frame size to record.
-	MaxBodySize = 2 * 1024 * 1024 // 2MB
+	DefaultBodySize = MaxBodySize
+	// MaxBodySize is the maximum HTTP body or websocket frame size to record:
+	// 2 MiB, the largest capture limit, and one byte more, so a capture with
+	// that limit still sees that a longer body was cut.
+	MaxBodySize = 2*1024*1024 + 1
 	// TailBodySize is the rolling-tail budget for recorded request bodies: when a
 	// request body exceeds the head record budget, the recorder additionally keeps
 	// its final TailBodySize bytes (HTTPRoundTripInfo.RequestBodyTail). LLM clients

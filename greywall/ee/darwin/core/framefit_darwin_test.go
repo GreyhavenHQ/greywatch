@@ -7,6 +7,7 @@ import (
 
 	"github.com/GreyhavenHQ/greywatch/greyproxy/convo"
 	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/local/profile"
 )
 
 func withFrameBudget(t *testing.T, n int) {
@@ -139,5 +140,18 @@ func TestFitFrame_DropsTheSystemPromptBeforeTheDelta(t *testing.T) {
 	var turns []convo.Turn
 	if err := json.Unmarshal(f.Payload.Dissected.Turns, &turns); err != nil || turns[0].Text != turn.Text {
 		t.Error("the delta was cut although dropping the system prompt made room")
+	}
+}
+
+// The largest body limit (profile.LimitMaxBodyBytes): both bodies, the tail
+// and a long conversation fit one frame whole.
+func TestFitFrame_LargestBodyLimitFits(t *testing.T) {
+	const n = profile.LimitMaxBodyBytes
+	f := bigFrame(n, 128<<10, n, turnsJSON(t, convo.Turn{Role: "user", Text: strings.Repeat("a", 1<<20)}))
+	if fitFrame(&f) {
+		t.Fatal("a frame with bodies at the largest limit was cut")
+	}
+	if b, _ := json.Marshal(f); len(b) > endpointwire.MaxFrameBytes {
+		t.Fatalf("frame is %d bytes, limit %d", len(b), endpointwire.MaxFrameBytes)
 	}
 }
