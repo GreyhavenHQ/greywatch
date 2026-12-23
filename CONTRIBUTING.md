@@ -10,7 +10,8 @@
 
 ## Build
 
-The tools and the build commands are in [README.md](README.md).
+The tools and the build commands are in
+[docs/development.md](docs/development.md).
 
 ## Checks
 
