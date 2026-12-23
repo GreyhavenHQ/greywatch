@@ -17,16 +17,9 @@ overrides:
     depends: [nftables, ca-certificates, systemd, passwd]
     # polkitd (pkcheck): the local API's unlock
     recommends: [libnss3-tools, "polkitd | policykit-1"]
-    # Old packages that this one takes the place of: greywatch-ee (the
-    # earlier name of this package) and greywatch-ee-desktop (the removed
-    # Python tray, which has no scripts: nothing runs when it goes).
-    conflicts: [greywatch-ee, greywatch-ee-desktop]
-    replaces: [greywatch-ee, greywatch-ee-desktop]
   rpm:
     depends: [nftables, ca-certificates, systemd, shadow-utils]
     recommends: [nss-tools, polkit]
-    # rpm: replaces = Obsoletes (as deb above).
-    replaces: [greywatch-ee, greywatch-ee-desktop]
 contents:
   - src: linux/out/greywatchd-${GOARCH}
     dst: /usr/bin/greywatchd

@@ -2,7 +2,6 @@
 # Greywatch uninstaller. Double-click in Finder (or run from Terminal). Removes:
 #   - the app at /Applications/Greywatch.app (the host, with the desktop app
 #     inside it)
-#   - /Applications/GreywatchEE.app of an install from before the one app
 #   - the privileged helper LaunchDaemon (system daemon + SMAppService registration)
 #   - the MITM CA: admin trust + the cert in the System keychain
 #   - the network and Endpoint Security system extensions (the files go on reboot)
@@ -16,9 +15,6 @@
 set -u
 
 APP="/Applications/Greywatch.app"
-# Before the one app the host was GreywatchEE.app, and
-# Greywatch.app was the desktop app.
-OLD_APP="/Applications/GreywatchEE.app"
 # Where the installer can relocate the app on the first upgrade to the one app
 # (see postinstall), when postinstall could not move it back.
 MOVED_DIR="/Applications/Greywatch.localized"
@@ -29,10 +25,6 @@ HELPER_LABEL="co.greywatch.helper"
 SETUP_AGENT_PLIST="/Library/LaunchAgents/co.greywatch.app.setup.plist"
 SETUP_AGENT_LABEL="co.greywatch.app.setup"
 CA_CN="Greywatch MITM CA"
-# Pre-rename (Greywall EE) leftovers, still cleaned up on machines that
-# installed an older build.
-LEGACY_APP="/Applications/GreywallEE.app"
-LEGACY_CA_CN="Greywall MITM CA"
 TEAM="J3637Z43TR"
 BUNDLE_PREFIX="co.greywatch"
 NE_ID="co.greywatch.app.ne"
@@ -77,8 +69,6 @@ fi
 
 echo "==> Stopping the app"
 pkill -x Greywatch 2>/dev/null
-pkill -x GreywatchEE 2>/dev/null
-pkill -x GreywallEE 2>/dev/null
 pkill -x greywatch-app 2>/dev/null
 
 echo "==> Deactivating the system extensions (macOS can ask for your password again)"
@@ -92,14 +82,11 @@ echo "==> Deactivating the system extensions (macOS can ask for your password ag
 # them to authorize the removal. The step has its own time limit. Fall back to the
 # CLI only when the app binary is already gone or no one is logged in.
 host_exec=""
-for app in "$APP" "$OLD_APP" "$MOVED_APP"; do
-    # GreywatchEE: the executable's name in an old install.
-    for exe in Greywatch GreywatchEE; do
-        if [ -x "$app/Contents/MacOS/$exe" ]; then
-            host_exec="$app/Contents/MacOS/$exe"
-            break 2
-        fi
-    done
+for app in "$APP" "$MOVED_APP"; do
+    if [ -x "$app/Contents/MacOS/Greywatch" ]; then
+        host_exec="$app/Contents/MacOS/Greywatch"
+        break
+    fi
 done
 if [ -n "$host_exec" ] && [ "$console_uid" -ne 0 ]; then
     launchctl asuser "$console_uid" "$host_exec" --install-step sysex-uninstall
@@ -140,7 +127,7 @@ rm -f "$HELPER_PLIST" "$HELPER_BIN"
 echo "==> Removing the MITM CA trust + certificate"
 # Untrust (admin domain) first so no orphaned trust record is left, then delete
 # every matching cert from the System keychain.
-for cn in "$CA_CN" "$LEGACY_CA_CN"; do
+for cn in "$CA_CN"; do
     tmp="$(mktemp /tmp/greywatch-ca.XXXXXX 2>/dev/null)"
     if [ -n "$tmp" ] && security find-certificate -c "$cn" -p "$SYS_KEYCHAIN" > "$tmp" 2>/dev/null; then
         security remove-trusted-cert -d "$tmp" 2>/dev/null
@@ -154,8 +141,6 @@ if [ -n "$home" ] && [ -d "$home" ]; then
     echo "==> Removing per-user data for $user"
     rm -rf "$home/Library/Group Containers/$APP_GROUP"
     rm -rf "$home/Library/Containers/co.greywatch.app"
-    rm -rf "$home/Library/Application Support/Greywatch EE"
-    rm -rf "$home/Library/Application Support/Greywall EE"
 
     # App preferences (defaults delete also flushes the cfprefsd cache).
     as_user defaults delete "$BUNDLE_PREFIX.app" >/dev/null 2>&1
@@ -174,13 +159,11 @@ if [ -n "$home" ] && [ -d "$home" ]; then
         done
 fi
 # Files the installer staged (root-owned).
-rm -rf "/Library/Application Support/Greywatch EE"
-rm -rf "/Library/Application Support/Greywall EE"
 # The ES extension's kept local layers.
 rm -rf "/Library/Application Support/co.greywatch.esf"
 
 echo "==> Removing the app"
-rm -rf "$APP" "$OLD_APP" "$LEGACY_APP"
+rm -rf "$APP"
 if [ -d "$MOVED_APP" ]; then
     rm -rf "$MOVED_APP" "$MOVED_DIR/.localized"
     rmdir "$MOVED_DIR" 2>/dev/null

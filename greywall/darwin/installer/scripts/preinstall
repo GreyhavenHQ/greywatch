@@ -13,7 +13,7 @@ app_name="Greywatch"
 # reach the user's apps, so hop into their session). No console user -> skip.
 console_uid=$(stat -f %u /dev/console 2>/dev/null || echo 0)
 if [ "$console_uid" -ne 0 ]; then
-    # By bundle id, so an old install with another bundle name quits too.
+    # By bundle id.
     launchctl asuser "$console_uid" /usr/bin/osascript \
         -e 'if application id "co.greywatch.app" is running then tell application id "co.greywatch.app" to quit' 2>/dev/null
 fi
@@ -27,10 +27,6 @@ while [ "$i" -lt 10 ]; do
 done
 pkill -x "$app_name" 2>/dev/null
 
-# An old install may still be running under an earlier name.
-pkill -x GreywatchEE 2>/dev/null
-pkill -x GreywallEE 2>/dev/null
-
 # The desktop app is replaced too (it quits with the host;
 # this covers a host that was not running).
 if [ "$console_uid" -ne 0 ]; then
@@ -41,18 +37,15 @@ sleep 1
 pkill -x greywatch-app 2>/dev/null
 
 # One macOS app: the host is /Applications/Greywatch.app
-# now, with the desktop app inside it. Remove the two old bundles, so the new
+# now, with the desktop app inside it. Remove an old desktop app, so the new
 # host is laid down on an empty path: the old desktop app had that path, with
-# another bundle id (BundleHasStrictIdentifier). The id checks keep a current
+# another bundle id (BundleHasStrictIdentifier). The id check keeps a current
 # install (the host at Greywatch.app) for the installer to upgrade in place.
 bundle_id() {
     /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null
 }
 if [ "$(bundle_id /Applications/Greywatch.app)" = "co.greywatch.desktop" ]; then
     rm -rf /Applications/Greywatch.app
-fi
-if [ "$(bundle_id /Applications/GreywatchEE.app)" = "co.greywatch.app" ]; then
-    rm -rf /Applications/GreywatchEE.app
 fi
 # A copy that an install before the postinstall fix left in the relocation
 # folder (see postinstall). The payload of this install is not there yet.

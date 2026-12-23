@@ -32,9 +32,8 @@ overrides:
     # polkitd (pkcheck): the local API's unlock
     recommends: [libnss3-tools, "polkitd | policykit-1"]
     provides: ["greywatch-server (= ${DEB_VERSION})"]
-    # greywatch-ee, greywatch-ee-desktop: old packages (nfpm.yaml).
-    conflicts: [greywatch-server, greywatch-ee, greywatch-ee-desktop]
-    replaces: [greywatch-server, greywatch-ee, greywatch-ee-desktop]
+    conflicts: [greywatch-server]
+    replaces: [greywatch-server]
   rpm:
     depends: [nftables, ca-certificates, systemd, shadow-utils, webkit2gtk4.1, gtk3]
     # libayatana-appindicator-gtk3: the tray; weak (RHEL has it in EPEL
@@ -48,7 +47,7 @@ overrides:
     # rpm: replaces = Obsoletes. "<=": greywatch also replaces a greywatch-server
     # of its own version (the server download of the same build), as apt
     # does; a newer greywatch-server is refused by the conflict.
-    replaces: ["greywatch-server <= ${RPM_VERSION}", greywatch-ee, greywatch-ee-desktop]
+    replaces: ["greywatch-server <= ${RPM_VERSION}"]
 contents:
   # The daemon (as nfpm.yaml).
   - src: linux/out/greywatchd-${GOARCH}
