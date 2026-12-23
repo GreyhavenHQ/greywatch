@@ -5,10 +5,10 @@ import (
 	"net"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/mitm"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // caPEM is the app-minted MITM CA handed to the engine in memory.

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // localOnly takes away the sinks of the three frame kinds for the test, so

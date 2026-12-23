@@ -13,7 +13,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // Filesystem-event ingest, the peer of the net-event ingest

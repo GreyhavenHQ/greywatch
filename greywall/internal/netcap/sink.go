@@ -1,7 +1,7 @@
 package netcap
 
 import (
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // Sink receives what the capture discovers: net events and HTTP

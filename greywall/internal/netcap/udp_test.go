@@ -12,8 +12,8 @@ import (
 
 	quicgo "github.com/quic-go/quic-go"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/attribution"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // udpEcho is an upstream that answers each datagram with "echo:" + it, and

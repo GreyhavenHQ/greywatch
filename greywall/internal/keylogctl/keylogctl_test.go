@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/host"
-	"github.com/GreyhavenHQ/greywatch/local/keylog"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/keylog"
 )
 
 type fakeFiles struct {

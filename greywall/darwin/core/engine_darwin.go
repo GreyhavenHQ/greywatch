@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // proxyEngine is the embedded GreyProxy engine. It dials the upstream of each

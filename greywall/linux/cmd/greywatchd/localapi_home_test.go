@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
 )
 
 // The per-user API takes the user's home from the layers (passwdHome), not

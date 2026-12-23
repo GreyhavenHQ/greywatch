@@ -18,13 +18,13 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/bypass"
-	"github.com/GreyhavenHQ/greywatch/local/seal"
-	"github.com/GreyhavenHQ/greywatch/local/store"
-	"github.com/GreyhavenHQ/greywatch/local/writer"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/local/seal"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/local/writer"
 )
 
 // The host app writes every captured

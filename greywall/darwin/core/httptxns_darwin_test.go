@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 func resetHTTPTxnBuf() {

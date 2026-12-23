@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/convo"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/convo"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // sealHeadroom is what a frame may still grow by after it leaves here: the

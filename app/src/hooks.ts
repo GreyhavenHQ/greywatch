@@ -112,7 +112,7 @@ export type Load<T> = { data?: T; error?: ApiError; loading: boolean; reload: ()
  * while a call runs starts one more call (with the latest fn) when it ends.
  * Without this, a query slower than the live reloads piled up calls in the
  * service (each kept its memory until it ended, design note in
- * local/api/heavy.go). The answer of a call that ends while a newer one waits
+ * internal/local/api/heavy.go). The answer of a call that ends while a newer one waits
  * is still shown (the view keeps loading = true until the newer one ends).
  */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Load<T> {

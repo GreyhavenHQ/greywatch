@@ -22,9 +22,9 @@ import (
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/childproc"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/netcap"
 	linprocid "github.com/GreyhavenHQ/greywatch/greywall/linux/internal/procid"
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/host"
-	"github.com/GreyhavenHQ/greywatch/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 )
 
 // The local API for every

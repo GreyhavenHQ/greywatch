@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
 	eeprocid "github.com/GreyhavenHQ/greywatch/greywall/internal/procid"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
 )
 
 const bootID = "8a3c1f0e-1111-4222-8333-444455556666"

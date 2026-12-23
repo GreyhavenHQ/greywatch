@@ -1,6 +1,6 @@
 package fsmon
 
-import "github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+import "github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 
 // strongerFsResult returns the stronger of two rule outcomes.
 func strongerFsResult(a, b string) string {

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/mitm"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // localUDPCapture is a capture whose owner (uid 4242) has the given local

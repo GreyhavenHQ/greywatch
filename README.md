@@ -61,8 +61,8 @@ of this authority does not leave the device.
 | `greywall/darwin` | macOS app, system extensions, installer |
 | `greywall/linux` | Linux daemon `greywatchd`, packages |
 | `greywall/internal` | Shared capture code |
-| `greyproxy/` | Rule engine, event format, protocol dissectors |
-| `local/` | Local store, writer, local API, MCP helper `greywatch-ai` |
+| `internal/greyproxy/` | Rule engine, event format, protocol dissectors |
+| `internal/local/` | Local store, writer, local API, MCP helper `greywatch-ai` |
 | `app/` | Desktop app (Tauri 2 and React) |
 
 ## Prerequisites

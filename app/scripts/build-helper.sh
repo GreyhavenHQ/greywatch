@@ -20,7 +20,7 @@ x86_64-unknown-linux-gnu) goos=linux goarch=amd64 ;;
 esac
 out="$app/src-tauri/binaries/greywatch-ai-$triple"
 mkdir -p "$app/src-tauri/binaries"
-# The repository root holds go.mod (local/ai/cmd/greywatch-ai).
+# The repository root holds go.mod (internal/local/ai/cmd/greywatch-ai).
 GOOS=$goos GOARCH=$goarch CGO_ENABLED=0 go build -C "$app/.." -trimpath \
-  -ldflags "-s -w -X main.version=$version" -o "$out" ./local/ai/cmd/greywatch-ai
+  -ldflags "-s -w -X main.version=$version" -o "$out" ./internal/local/ai/cmd/greywatch-ai
 echo "$out"

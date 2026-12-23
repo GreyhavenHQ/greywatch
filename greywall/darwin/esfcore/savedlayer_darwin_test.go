@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // A kept layer comes back at the next start, for its uid only; bad files

@@ -15,7 +15,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/local/usage"
+	"github.com/GreyhavenHQ/greywatch/internal/local/usage"
 )
 
 // The system extensions run as root, so

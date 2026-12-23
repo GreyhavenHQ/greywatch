@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
 )
 
 // The generic Tap with a fake process table. The platform Sources have

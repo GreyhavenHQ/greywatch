@@ -20,9 +20,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // Process identity capture. Every

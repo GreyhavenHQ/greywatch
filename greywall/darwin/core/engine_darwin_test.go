@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // collectSniff classifies the destination name from the client's first bytes.

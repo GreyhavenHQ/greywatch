@@ -3,8 +3,8 @@ package plainhttp
 import (
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/redact"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/redact"
 )
 
 // Frame builds the HTTP frame of a plain round trip, as the TLS capture

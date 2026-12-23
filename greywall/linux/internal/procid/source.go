@@ -7,7 +7,7 @@ import (
 
 	eeprocid "github.com/GreyhavenHQ/greywatch/greywall/internal/procid"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
 )
 
 // New returns the Linux Tap. Identity is read from /proc only (no process

@@ -88,10 +88,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/seal"
-	"github.com/GreyhavenHQ/greywatch/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/seal"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 )
 
 // The local API the desktop app uses,

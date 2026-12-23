@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
 )
 
 // plainServer answers every request with its path as text.

@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // Per-connection net events buffer in memory until the app drains them over the

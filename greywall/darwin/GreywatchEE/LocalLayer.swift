@@ -23,7 +23,7 @@ enum LocalLayer {
     /// store's own writes never come back as events.
     ///
     /// Keep the folder name "local" equal to `StoreFolder` in
-    /// local/profile/fsrules.go: the built-in read rule guards the folder
+    /// internal/local/profile/fsrules.go: the built-in read rule guards the folder
     /// of that name. If the two differ, the rule guards a folder that is not
     /// the store.
     static var storeDir: String? {

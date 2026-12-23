@@ -17,7 +17,7 @@ import (
 	"github.com/cilium/ebpf/link"
 	"golang.org/x/sys/unix"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 func sensEvent(watch, below uint32, names ...string) *sensreadSensEvent {

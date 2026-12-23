@@ -20,7 +20,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/keylogctl"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/localsink"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
@@ -33,8 +32,9 @@ import (
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/fsmon"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/netcap"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
-	"github.com/GreyhavenHQ/greywatch/local/host"
-	"github.com/GreyhavenHQ/greywatch/local/writer"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/writer"
 )
 
 var version = "dev"

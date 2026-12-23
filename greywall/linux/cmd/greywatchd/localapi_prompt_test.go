@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/GreyhavenHQ/greywatch/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
 )
 
 // A polkit detail is one printable line of at most 200 bytes (the prompt names the program and the change).

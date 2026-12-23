@@ -14,7 +14,7 @@ GPL.
 
 2. GOST
 
-The directories greyproxy/internal/gostcore and greyproxy/internal/gostx
+The directories internal/greyproxy/internal/gostcore and internal/greyproxy/internal/gostx
 contain code from GOST (https://github.com/go-gost), by way of Greyproxy.
 That code has the MIT License:
 

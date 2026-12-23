@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 // Decrypted HTTP transactions buffer in memory until the app drains them over

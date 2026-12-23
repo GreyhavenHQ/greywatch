@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 	"golang.org/x/sys/unix"
 )
 

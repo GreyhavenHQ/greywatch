@@ -2,13 +2,13 @@
 
 | Field | Details |
 |-------|---------|
-| **Spans** | `local/profile` (the model) · `core/` (network extension) · `esfcore/` (Endpoint Security extension) |
+| **Spans** | `internal/local/profile` (the model) · `core/` (network extension) · `esfcore/` (Endpoint Security extension) |
 
 ## Model
 
 The rules are the user's own **profiles**, plus a built-in **default profile**
 that owns every process no user profile owns. Together they are the **local
-layer** (`local/profile`). There is one layer file per user. The desktop app
+layer** (`internal/local/profile`). There is one layer file per user. The desktop app
 edits it.
 
 A profile is defined by **match rules over binary identity**, not by
@@ -109,6 +109,6 @@ profile of its parent.
 
 ## Tests
 
-- `local/profile`: matching, scopes, network rules, file rules, presets.
+- `internal/local/profile`: matching, scopes, network rules, file rules, presets.
 - `core/`: `local_*_test.go`, the relay, MITM, QUIC and net event tests.
 - `esfcore/`: `local_*_test.go`, the process tree, AUTH and fs event tests.

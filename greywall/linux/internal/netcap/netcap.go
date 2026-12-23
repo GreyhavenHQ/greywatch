@@ -11,11 +11,11 @@ package netcap
 import (
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	core "github.com/GreyhavenHQ/greywatch/greywall/internal/netcap"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/attrib"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/sockmark"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 type (

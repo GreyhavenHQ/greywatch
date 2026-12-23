@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/convo"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/convo"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
 )
 
 func withFrameBudget(t *testing.T, n int) {

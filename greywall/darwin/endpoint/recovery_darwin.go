@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/local/seal"
+	"github.com/GreyhavenHQ/greywatch/internal/local/seal"
 )
 
 // The store key's recovery file. The host

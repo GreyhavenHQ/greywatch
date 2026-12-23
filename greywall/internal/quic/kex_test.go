@@ -10,7 +10,7 @@ import (
 
 	quicgo "github.com/quic-go/quic-go"
 
-	"github.com/GreyhavenHQ/greywatch/local/tlskex"
+	"github.com/GreyhavenHQ/greywatch/internal/local/tlskex"
 )
 
 // relayHandshake runs a quic-go handshake through a UDP relay that does what

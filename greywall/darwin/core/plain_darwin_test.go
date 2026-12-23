@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // plainFlow runs a whole flow (sniff, dial, relay) of signing id app to

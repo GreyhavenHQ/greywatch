@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/local/host"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
 )
 
 // A process identity reaches its owner's store, redacted; root's goes nowhere.

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
 )
 
 func procArgs(argc uint32, parts ...string) []byte {

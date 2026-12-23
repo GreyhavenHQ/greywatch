@@ -207,7 +207,7 @@ export function Conversation({ id, onClose, sub }: { id: string; onClose: () => 
   );
 }
 
-// The dissector's turns (greyproxy/convo Turn shape). Anything else is shown
+// The dissector's turns (internal/greyproxy/convo Turn shape). Anything else is shown
 // as JSON. id is the provider's message id when it is stable across calls.
 type Tool = { name?: string; input?: string; result?: string; is_error?: boolean };
 type Turn = { id?: string; role?: string; text?: string; thinking?: string; tools?: Tool[] };

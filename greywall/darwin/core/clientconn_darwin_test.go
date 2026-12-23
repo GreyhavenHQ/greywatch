@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // Read replays the sniffed bytes first, then live outbound chunks, then EOF on

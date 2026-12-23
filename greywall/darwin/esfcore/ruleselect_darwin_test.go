@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // Layers for tests of which rule a frame names.

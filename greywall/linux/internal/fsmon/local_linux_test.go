@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // TestLocalCaptureSubscriptions (real kernel): a local profile

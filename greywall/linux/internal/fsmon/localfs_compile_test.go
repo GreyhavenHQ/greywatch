@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 const localTestHome = "/home/u"

@@ -22,12 +22,12 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/panics"
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/bypass"
-	"github.com/GreyhavenHQ/greywatch/local/keylog"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/local/keylog"
 )
 
 // The host side of the

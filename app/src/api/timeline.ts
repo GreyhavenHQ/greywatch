@@ -1,5 +1,5 @@
 // Session timeline and Home: the shapes are the generated
-// types.ts (local/api/tsgen.go); this file keeps the names the views use.
+// types.ts (internal/local/api/tsgen.go); this file keeps the names the views use.
 
 import type { TimelineItem } from "./types";
 

@@ -13,13 +13,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/netcap"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/panics"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/host"
-	"github.com/GreyhavenHQ/greywatch/local/keylog"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/keylog"
 )
 
 const (

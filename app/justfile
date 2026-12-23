@@ -17,7 +17,7 @@ deps:
 
 # Serve the local API from a seeded test store (no signed host needed).
 devapi:
-    go run -C .. ./local/api/cmd/devapi -dir {{devapi_dir}} -seed
+    go run -C .. ./internal/local/api/cmd/devapi -dir {{devapi_dir}} -seed
 
 # Build the greywatch-ai helper as the Tauri sidecar for the
 # host's target, or for `target` (a Rust triple). tauri build/dev and cargo

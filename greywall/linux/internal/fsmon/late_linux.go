@@ -3,7 +3,7 @@ package fsmon
 import (
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
 )

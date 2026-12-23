@@ -16,13 +16,13 @@ import (
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/childproc"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/fsmon"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
 
 	linprocid "github.com/GreyhavenHQ/greywatch/greywall/linux/internal/procid"
 
-	"github.com/GreyhavenHQ/greywatch/local/store"
-	"github.com/GreyhavenHQ/greywatch/local/writer"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/local/writer"
 )
 
 // One local store per human

@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/attribution"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/mitm"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/bypass"
-	"github.com/GreyhavenHQ/greywatch/local/keylog"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/local/keylog"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // waitQuiet gives a flow time to report (for checks that nothing came).

@@ -28,11 +28,11 @@ import (
 	"github.com/cilium/ebpf/ringbuf"
 	"golang.org/x/sys/unix"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/bpfutil"
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/proc"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 const (

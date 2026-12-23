@@ -3,10 +3,10 @@ package localsink
 import (
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/netcap"
-	"github.com/GreyhavenHQ/greywatch/local/api"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/bypass"
-	"github.com/GreyhavenHQ/greywatch/local/host"
+	"github.com/GreyhavenHQ/greywatch/internal/local/api"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/local/host"
 )
 
 // Bypass is the learned MITM bypass per user: each

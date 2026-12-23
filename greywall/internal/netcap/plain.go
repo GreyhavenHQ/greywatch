@@ -1,11 +1,11 @@
 package netcap
 
 import (
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/plainhttp"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // A passthrough flow sniffed as plain HTTP

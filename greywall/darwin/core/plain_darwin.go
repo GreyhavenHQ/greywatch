@@ -2,8 +2,8 @@ package main
 
 import (
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/plainhttp"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // A passthrough flow sniffed as plain HTTP

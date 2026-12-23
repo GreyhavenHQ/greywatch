@@ -61,7 +61,7 @@ for GOARCH in ${ARCHES:-amd64 arm64}; do
     # (linux/out/greywatch-app-$GOARCH, `tauri build --no-bundle`).
     if [ -f "linux/out/greywatch-app-$GOARCH" ]; then
         go build -C .. -trimpath -ldflags "-s -w -X main.version=$VERSION" \
-            -o "$PWD/linux/out/greywatch-ai-$GOARCH" ./local/ai/cmd/greywatch-ai
+            -o "$PWD/linux/out/greywatch-ai-$GOARCH" ./internal/local/ai/cmd/greywatch-ai
         packages="$packages greywatch"
     fi
     for package in $packages; do

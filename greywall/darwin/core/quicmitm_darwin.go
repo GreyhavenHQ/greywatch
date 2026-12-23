@@ -10,9 +10,9 @@ import (
 
 	"github.com/quic-go/quic-go/http3"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/quic"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
 )
 
 // The HTTP/3 MITM lives in internal/quic (shared across platforms); these are

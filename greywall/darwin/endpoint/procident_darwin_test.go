@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/procinfo"
-	"github.com/GreyhavenHQ/greywatch/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/procinfo"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 )
 
 // captureProcs replaces procSink for the test and returns what it got.

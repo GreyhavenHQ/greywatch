@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // useRulesLayer installs a layer whose "editor" profile enforces fs rules

@@ -34,7 +34,7 @@ type Mode = RuleCardPut["mode"];
 /** GET /v1/rules; home: the host's home folder (sent by newer hosts). */
 type Page = RulesPage & { home?: string };
 
-/** The op classes of the engine (greyproxy/engine FsOpClass), in UI words. */
+/** The op classes of the engine (internal/greyproxy/engine FsOpClass), in UI words. */
 const OPS: { id: string; label: string }[] = [
   { id: "read", label: "read" },
   { id: "write", label: "write" },

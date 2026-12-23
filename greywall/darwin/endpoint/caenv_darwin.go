@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
 )
 
 // The switch that sets

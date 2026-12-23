@@ -83,9 +83,9 @@ back into the flow.
 - `ApplicationProfile` dedupe cache (by cdhash) + structured logging of
   discovered apps.
 - Flow-event logging (destination host/ip:port), joined to profiles by cdhash.
-- The local layer (`local/profile`): one compiled layer per user, pushed by
+- The local layer (`internal/local/profile`): one compiled layer per user, pushed by
   the host app. It decides which flows are reported, intercepted or refused.
-- MITM (the embedded `greyproxy/engine`) for the flows a profile wants bodies
+- MITM (the embedded `internal/greyproxy/engine`) for the flows a profile wants bodies
   for; each captured transaction goes to the host app as a frame.
 
 Built with `go build -buildmode=c-archive` and linked directly into the

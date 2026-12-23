@@ -2,7 +2,7 @@
 // (libgreywatchesfs) and linked into the EndpointSecurityExtension system
 // extension. It owns the es_new_client, subscribes to filesystem + process
 // events, scopes them to the process trees the local layer's profiles own
-// (local/profile), applies each profile's path scope and file rules, and
+// (internal/local/profile), applies each profile's path scope and file rules, and
 // buffers seq-less fs frames the app drains over XPC.
 //
 // The C/ES glue lives in es_bridge_darwin.c; this file is the Go logic +
@@ -30,10 +30,10 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 )
 
 // maxBuffer caps the seq-less frame buffer between XPC drains. "All accesses

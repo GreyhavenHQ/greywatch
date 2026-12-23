@@ -19,11 +19,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/attribution"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/logx"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/mitm"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
 )
 
 // Options configures a Capture.

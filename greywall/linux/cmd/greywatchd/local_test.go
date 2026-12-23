@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/GreyhavenHQ/greywatch/greywall/linux/internal/fsmon"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
 )
 
 // polkit names a process by pid and start time (field 22 of /proc/<pid>/stat);

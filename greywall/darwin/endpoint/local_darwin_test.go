@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/local/seal"
-	"github.com/GreyhavenHQ/greywatch/local/store"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/local/seal"
+	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 )
 
 // testPrivs holds each test store's private key (the Keychain's part).

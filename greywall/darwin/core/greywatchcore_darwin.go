@@ -74,14 +74,14 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/GreyhavenHQ/greywatch/greyproxy/endpointwire"
-	"github.com/GreyhavenHQ/greywatch/greyproxy/engine"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/panics"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/plainhttp"
 	"github.com/GreyhavenHQ/greywatch/greywall/internal/sniff"
-	"github.com/GreyhavenHQ/greywatch/local/audit"
-	"github.com/GreyhavenHQ/greywatch/local/profile"
-	"github.com/GreyhavenHQ/greywatch/local/tlskex"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/endpointwire"
+	"github.com/GreyhavenHQ/greywatch/internal/greyproxy/engine"
+	"github.com/GreyhavenHQ/greywatch/internal/local/audit"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
+	"github.com/GreyhavenHQ/greywatch/internal/local/tlskex"
 )
 
 var (
