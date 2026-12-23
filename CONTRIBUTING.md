@@ -10,7 +10,8 @@
 
 ## Build
 
-The tools and the build commands are in [README.md](README.md).
+The tools and the build commands are in
+[docs/development.md](docs/development.md).
 
 ## Checks
 
@@ -23,10 +24,10 @@ Go (all systems):
 go build ./...
 go vet ./...
 go test ./...
-go test -race ./local/...
+go test -race ./internal/local/...
 ```
 
-Go code in `local/` must have `gofumpt` format and pass `golangci-lint`.
+Go code in `internal/local/` must have `gofumpt` format and pass `golangci-lint`.
 
 Desktop app, in `app/`:
 
@@ -43,7 +44,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-macOS app, in `greywall/ee/darwin/`:
+macOS app, in `greywall/darwin/`:
 
 ```sh
 just compile

@@ -1,0 +1,45 @@
+[Unit]
+Description=Greywatch endpoint
+After=network-online.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/greywatchd
+# A crash must never leave the host redirected into nothing.
+ExecStopPost=/usr/bin/greywatchd --teardown
+# Filesystem enforcement is pinned in bpffs and survives a crash; a clean stop
+# (including systemctl restart) removes it until the daemon starts again.
+Restart=always
+RestartSec=2
+# The daemon stops pinging when exec classification stalls. Execs wait on it
+# while filesystem policy is enforced; a restart releases them.
+WatchdogSec=30
+KillMode=mixed
+TimeoutStopSec=20
+LimitNOFILE=65536
+# Runs as root: nftables (CAP_NET_ADMIN), fanotify filesystem marks and the
+# eBPF (CAP_BPF / CAP_PERFMON, or CAP_SYS_ADMIN on older kernels) and
+# proc connector (CAP_SYS_ADMIN / CAP_NET_ADMIN), /proc/<pid>/exe of every
+# user's processes, and CA trust installation.
+ProtectHome=false
+# Reading process identity and file handles needs DAC_READ_SEARCH/SYS_PTRACE.
+# NSS installation changes file ownership and runs certutil as each user.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN CAP_BPF CAP_PERFMON CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_SYS_PTRACE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID CAP_KILL
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectControlGroups=true
+# Host PID/network/mount visibility and writable trust stores are required.
+# A private /tmp would hide client file activity and break NSS certificate reads.
+# Public trust anchors, Firefox policies and profile scripts must be readable.
+# Private keys and daemon state set 0600/0700 explicitly.
+UMask=0022
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target

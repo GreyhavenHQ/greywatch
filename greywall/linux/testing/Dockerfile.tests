@@ -1,0 +1,2 @@
+FROM greywatch-test
+COPY . /tests/

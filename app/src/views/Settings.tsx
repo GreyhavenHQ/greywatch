@@ -11,7 +11,7 @@ import { BodyCaptureSettings } from "./BodyCapture";
 import { FileReadsSettings } from "./FileReads";
 
 /** macOS: sources the file the host writes for one shell (RuntimeCAEnv.swift, ca-env.sh). */
-const CA_ENV_LINE = '. "$HOME/Library/Group Containers/group.co.greywatch/ee/ca-env.sh"';
+const CA_ENV_LINE = '. "$HOME/Library/Group Containers/group.co.greywatch/data/ca-env.sh"';
 
 const KINDS: Record<string, string> = { net: "Network", http: "HTTP", fs: "Files", audit: "Capture audit" };
 

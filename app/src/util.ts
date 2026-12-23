@@ -152,7 +152,7 @@ export const CONFIRM_NOTE = `Every change asks for ${UNLOCK_PROMPT} first.`;
 
 /**
  * The Settings page: one confirmation counts for graceSeconds (Status), with
- * exceptions (local/api/grace.go). A host from before it has none: each change
+ * exceptions (internal/local/api/grace.go). A host from before it has none: each change
  * asks.
  */
 export function settingsNote(graceSeconds: number | undefined): string {

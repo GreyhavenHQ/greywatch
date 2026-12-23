@@ -18,15 +18,15 @@ default:
 
 # --- Components: `just <component>` lists its recipes -------------------------
 
-# macOS agent: host app, system extensions, installer (greywall/ee/darwin).
+# macOS agent: host app, system extensions, installer (greywall/darwin).
 [group('component')]
-[working-directory('greywall/ee/darwin')]
+[working-directory('greywall/darwin')]
 mac *args:
     @{{ just }} "$@"
 
-# Linux agent: daemon, CLI, packages (greywall/ee/linux).
+# Linux agent: daemon, CLI, packages (greywall/linux).
 [group('component')]
-[working-directory('greywall/ee/linux')]
+[working-directory('greywall/linux')]
 linux *args:
     @{{ just }} "$@"
 

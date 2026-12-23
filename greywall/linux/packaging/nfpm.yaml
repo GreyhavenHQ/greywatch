@@ -1,0 +1,55 @@
+# nfpm packaging for the Linux endpoint (`just pkg`).
+name: greywatch-server
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Greyhaven
+description: Greywatch endpoint — transparent proxy with per-process attribution, HTTPS inspection and filesystem monitoring.
+vendor: Greyhaven
+license: Apache-2.0
+depends:
+  - nftables
+  - ca-certificates
+overrides:
+  deb:
+    depends: [nftables, ca-certificates, systemd, passwd]
+    # polkitd (pkcheck): the local API's unlock
+    recommends: [libnss3-tools, "polkitd | policykit-1"]
+  rpm:
+    depends: [nftables, ca-certificates, systemd, shadow-utils]
+    recommends: [nss-tools, polkit]
+contents:
+  - src: linux/out/greywatchd-${GOARCH}
+    dst: /usr/bin/greywatchd
+    file_info:
+      mode: 0755
+  - src: linux/out/greywatchctl-${GOARCH}
+    dst: /usr/bin/greywatchctl
+    file_info:
+      mode: 0755
+  - src: linux/packaging/greywatchd.service
+    dst: /usr/lib/systemd/system/greywatchd.service
+  # The polkit action for the local API's unlock.
+  - src: linux/packaging/co.greywatch.local.policy
+    dst: /usr/share/polkit-1/actions/co.greywatch.local.policy
+  - src: linux/packaging/mitm-bypass.txt
+    dst: /etc/greywatch/mitm-bypass.txt
+    type: config|noreplace
+  - src: linux/packaging/greywatchd.json.example
+    dst: /usr/share/doc/greywatch-server/greywatchd.json.example
+  - src: ../LICENSE
+    dst: /usr/share/doc/greywatch-server/LICENSE
+  - src: ../NOTICE
+    dst: /usr/share/doc/greywatch-server/NOTICE
+  - src: ../THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/greywatch-server/THIRD-PARTY-LICENSES.txt
+scripts:
+  postinstall: linux/packaging/postinstall.sh
+  preremove: linux/packaging/preremove.sh
+  postremove: linux/packaging/postremove.sh
+rpm:
+  scripts:
+    # Starts greywatchd again after greywatch replaced greywatch-server.
+    posttrans: linux/packaging/posttrans.sh

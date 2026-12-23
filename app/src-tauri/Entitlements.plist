@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<!-- The host's app group: the local API socket is in its container
-	     (~/Library/Group Containers/group.co.greywatch/ee/local/api.sock).
+	     (~/Library/Group Containers/group.co.greywatch/data/local/api.sock).
 	     Without it macOS 15 asks the user before each access. -->
 	<key>com.apple.security.application-groups</key>
 	<array>

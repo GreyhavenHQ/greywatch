@@ -6,7 +6,7 @@ import { ErrorLine } from "../components";
 import { asApiError, useLoad } from "../hooks";
 import { DataTable } from "../ui";
 
-/** The host's limits (local/agents): defs and patterns per def. */
+/** The host's limits (internal/local/agents): defs and patterns per def. */
 const MAX_DEFS = 64;
 const MAX_PATTERNS = 16;
 

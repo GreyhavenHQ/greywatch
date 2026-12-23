@@ -27,19 +27,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Check formatting (local/)
+      - name: Check formatting (internal/local/)
         run: |
           go install mvdan.cc/gofumpt@v0.12.0
-          out="$("$(go env GOPATH)/bin/gofumpt" -l local)"
+          out="$("$(go env GOPATH)/bin/gofumpt" -l internal/local)"
           if [ -n "$out" ]; then
             echo "::error::gofumpt would change:"; echo "$out"; exit 1
           fi
-      - name: golangci-lint (local/)
+      - name: golangci-lint (internal/local/)
         uses: golangci/golangci-lint-action@v7
         with:
           # Pinned: "latest" can fail on unchanged code.
           version: v2.15.0
-          args: ./local/...
+          args: ./internal/local/...
       - name: Go release in use
         # go.mod's toolchain line selects the Go release (GOTOOLCHAIN=auto).
         # setup-go installs the version of the go line, which then switches.
@@ -82,15 +82,15 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Test local/ with the race detector
-        run: go test -race ./local/...
+      - name: Test internal/local/ with the race detector
+        run: go test -race ./internal/local/...
       # The shared endpoint code has the most goroutines
       # and shared state. netcap runs three times: its flows can outlive a
       # test, and a race with them shows only by chance.
       - name: Test the shared endpoint code with the race detector
-        run: go test -race ./greywall/internal/ee/...
+        run: go test -race ./greywall/internal/...
       - name: Test netcap three times with the race detector
-        run: go test -race -count 3 ./greywall/internal/ee/netcap
+        run: go test -race -count 3 ./greywall/internal/netcap
       - name: Test everything
         run: go test ./...
 
@@ -107,13 +107,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Test local/ with the race detector
-        run: go test -race ./local/...
+      - name: Test internal/local/ with the race detector
+        run: go test -race ./internal/local/...
       - name: Test everything (includes the macOS cgo packages)
         run: go test ./...
       - name: Swift app
         # Compile unsigned and run the Swift tests.
-        working-directory: greywall/ee/darwin
+        working-directory: greywall/darwin
         run: |
           set -euo pipefail
           for pkg in just xcodegen; do

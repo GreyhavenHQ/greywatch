@@ -1,5 +1,5 @@
 // Agent sessions: the shapes are the generated types.ts
-// (local/api/tsgen.go); this file keeps the names the views use.
+// (internal/local/api/tsgen.go); this file keeps the names the views use.
 
 import type { SessionRow } from "./types";
 

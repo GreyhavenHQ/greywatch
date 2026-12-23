@@ -8,13 +8,13 @@ coverage.out
 go.work
 go.work.sum
 /dist/
-greywall/ee/linux/out/
-greywall/ee/darwin/core/core
-greywall/ee/darwin/endpoint/endpoint
+greywall/linux/out/
+greywall/darwin/core/core
+greywall/darwin/endpoint/endpoint
 docs/superpowers/
 /.devapi/
 # go build of a cmd package run at the repo root
 /core
 /endpoint
-# `go build ./greywall/ee/darwin/esfcore` at the root writes this executable.
+# `go build ./greywall/darwin/esfcore` at the root writes this executable.
 /esfcore
