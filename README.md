@@ -1,15 +1,13 @@
 # Greywatch
 
-Greywatch is a desktop app that shows you what AI coding agents do on your
-computer. You run Claude Code, Codex or Cursor as you normally would, and it
-keeps a log of the commands they run, the files they change, the hosts they
-connect to and what they send to the model. File and process activity is
-recorded at the kernel level, so the log doesn't depend on what the agent says
-it did.
+Greywatch is a desktop app that records what Claude Code, Codex, Cursor and
+other coding agents do on your computer: commands, file changes, network
+connections, prompts and replies. File and process events come from the kernel
+(Endpoint Security on macOS, eBPF on Linux).
 
-The log stays on your computer. There is no account to create and no server
-behind it. Nothing in it goes to an AI model unless you connect one yourself
-(see "Ask" under [Features](#features)).
+Everything is stored locally, with no account and no server. You can connect an
+AI model to ask questions about the log, but that's optional and off by
+default.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-timeline-dark.png">
