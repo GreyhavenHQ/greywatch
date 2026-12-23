@@ -3,7 +3,9 @@
 Greywatch is a desktop app that shows you what AI coding agents do on your
 computer. You run Claude Code, Codex or Cursor as you normally would, and it
 keeps a log of the commands they run, the files they change, the hosts they
-connect to and what they send to the model.
+connect to and what they send to the model. File and process activity is
+recorded at the kernel level, so the log doesn't depend on what the agent says
+it did.
 
 The log stays on your computer. There is no account to create and no server
 behind it. Nothing in it goes to an AI model unless you connect one yourself
@@ -24,10 +26,15 @@ SSH keys, cloud credentials, your shell config. Usually that's fine. But it's
 hard to tell afterwards what an agent actually touched, because its own output
 only shows part of the story.
 
-Greywatch watches from the operating system instead. You see the agent's
-commands and also what those commands did, like a test run that reads
-`~/.aws/credentials` or an install script that connects to a host you've never
-heard of.
+Greywatch gets its information from the operating system instead. On macOS, the
+kernel reports file and process events through Apple's Endpoint Security
+framework, and a Network Extension sees the connections. On Linux, eBPF
+programs in the kernel do most of this work, together with fanotify and
+nftables.
+
+That means you see the agent's commands and also what those commands did, like
+a test run that reads `~/.aws/credentials` or an install script that connects
+to a host you've never heard of.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sensitive-files-dark.png">
@@ -37,10 +44,13 @@ heard of.
 *Who read or changed a sensitive file. At the top, a rule has blocked a second
 read of the AWS credentials.*
 
-If you'd rather not have that happen again, you can block it. File rules apply
-to one program or to all of them, and there are presets for the common cases,
-such as secrets and shell startup files. If you're not sure about a rule, set
-it to "Watch" first and see what it would have caught.
+If you'd rather not have that happen again, you can block it. The check happens
+in the same place, before the file is opened, so the program gets an error and
+not the contents.
+
+File rules apply to one program or to all of them, and there are presets for
+the common cases, such as secrets and shell startup files. If you're not sure
+about a rule, set it to "Watch" first and see what it would have caught.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/file-rules-dark.png">
