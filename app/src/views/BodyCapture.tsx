@@ -17,6 +17,15 @@ const NEW_CONNECTIONS =
 const PINNED_NOTE =
   "Apps that pin their certificates fail once, then Greywatch lets them pass without bodies.";
 
+/** The sizes to choose from: profile.DefaultMaxBodyBytes to LimitMaxBodyBytes. */
+const BODY_SIZES = [256, 512, 1024, 2048].map((k) => k * 1024);
+
+/** "256 KiB", "2 MiB"; a size set in Profiles can be any other one. */
+function sizeText(n: number): string {
+  const kib = n / 1024;
+  return kib >= 1024 ? `${+(kib / 1024).toFixed(2)} MiB` : `${+kib.toFixed(2)} KiB`;
+}
+
 /** The match of an app's profile, for the list. */
 function matchText(a: BodyApp): string {
   const parts: string[] = [];
@@ -83,6 +92,37 @@ export function BodyCaptureSettings() {
               Their TLS connections are intercepted and the bodies are kept.{" "}
               {PINNED_NOTE} Disk use grows faster.
             </p>
+          )}
+          {/* A host from before this setting does not send the size. */}
+          {cur.max_body_bytes !== undefined && (
+            <>
+              <label>
+                Maximum body size{" "}
+                <select
+                  value={cur.max_body_bytes}
+                  disabled={busy}
+                  onChange={(e) => void apply({ max_body_bytes: Number(e.target.value) })}
+                >
+                  {[...new Set([...BODY_SIZES, cur.max_body_bytes])]
+                    .sort((a, b) => a - b)
+                    .map((n) => (
+                      <option key={n} value={n}>
+                        {sizeText(n)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p className="muted small">
+                For each request body and each response body. A longer body is
+                cut: its first part is kept, and the last 128 KiB of a request.
+                Apps captured with the key log (Decryption) have fixed limits
+                of their own.
+              </p>
+              <p className="muted small">
+                A larger size uses more disk and memory. When many large bodies
+                arrive at the same time, Greywatch can lose some requests.
+              </p>
+            </>
           )}
           <h3>Apps with body capture</h3>
           {cur.apps.length === 0 ? (

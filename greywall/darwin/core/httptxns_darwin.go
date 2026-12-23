@@ -21,11 +21,12 @@ import (
 //
 // Bounded by BYTES, not frame count: unlike net events (tiny, fixed-size), each
 // HTTP frame carries redacted headers plus a request and response body each
-// capped at 256 KiB, so a count cap of a few thousand would let the buffer reach
-// gigabytes between two polls — fatal in a jetsam-managed root system extension.
-// We instead keep the running byte total under httpTxnBufMaxBytes, dropping the
-// oldest frames until a
-// newly-appended one fits. On overflow the drops are reported on the next drain.
+// capped at 256 KiB (2 MiB with the largest body limit), so a count cap of a few
+// thousand would let the buffer reach gigabytes between two polls — fatal in a
+// jetsam-managed root system extension. We instead keep the running byte total
+// under httpTxnBufMaxBytes, dropping the oldest frames until a newly-appended
+// one fits. On overflow the drops are logged on the next drain. The budget does
+// not grow with the body limit: at 2 MiB about 11 full frames fit.
 // At-most-once across this hop — a dropped poll reply loses the frames it
 // carried, which the wire contract allows ("gaps are allowed").
 // var (not const) so tests can shrink the budget without moving tens of MiB.
@@ -81,8 +82,8 @@ func appendHTTPTxn(f endpointwire.HTTPTxnFrame) {
 	httpTxnBufMu.Lock()
 	defer httpTxnBufMu.Unlock()
 	// Drop oldest until the newcomer fits. Keep at least itself even if a single
-	// frame exceeds the budget (head + tail caps at ~384 KiB, well under any
-	// sane budget, but be defensive).
+	// frame exceeds the budget (a frame holds endpointwire.MaxFrameBytes at
+	// most, well under any sane budget, but be defensive).
 	for len(httpTxnBuf) > 0 && httpTxnBufBytes+size > httpTxnBufMaxBytes {
 		httpTxnBufBytes -= frameSize(httpTxnBuf[0])
 		httpTxnBuf = httpTxnBuf[1:] // drop oldest

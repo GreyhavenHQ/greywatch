@@ -30,6 +30,7 @@ func (f *flow) startPlain(id engine.Identity, host, proto string, ld profile.Flo
 	tap := plainhttp.NewTap(plainhttp.Options{
 		ContentTypes: captureContentTypes,
 		DefaultHost:  host,
+		MaxBodyBytes: l.MaxBodyBytes(),
 		// Bodies as for TLS: the owner's profile wants this
 		// host's bodies.
 		Bodies: func(h string) bool {

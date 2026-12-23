@@ -61,6 +61,11 @@ pub fn check_request(method: &str, path: &str) -> Result<(), String> {
     {
         return Err("path not allowed".into());
     }
+    // The traffic export goes to a file (save_traffic_export), not into the
+    // webview.
+    if decoded == "/v1/http/export" {
+        return Err("path not allowed".into());
+    }
     // AI runs: the app lists, reads and cancels; only the
     // greywatch-ai helper creates and updates runs. Chats (threads of runs)
     // are read, and the shell adds its helper's new run to one.
@@ -220,6 +225,62 @@ pub async fn save_audit_export(app: AppHandle, day: String) -> Result<String, St
         .await
         .map_err(|e| e.to_string())?;
     Ok(file.display().to_string())
+}
+
+/// Writes the HTTP requests that `query` selects, with their bodies, to a HAR
+/// file `<name>.har` in the Downloads folder and returns its path. The file is
+/// private to the user, and it appears under its name only when it is whole.
+#[tauri::command]
+pub async fn save_traffic_export(
+    app: AppHandle,
+    query: String,
+    name: String,
+) -> Result<String, String> {
+    if !query.chars().all(|c| c.is_ascii_graphic() && c != '#') {
+        return Err("query must be URL-encoded".into());
+    }
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let file = export_file(&dir, &name);
+    // The unlock first, as a call of its own: it can ask the user.
+    let r = call("POST", "/v1/open", None).await?;
+    if r.status >= 300 {
+        return Err(reply_error(&r));
+    }
+    let path = format!("/v1/http/export?{query}");
+    transport::download(&socket_path(), &path, &file).await?;
+    Ok(file.display().to_string())
+}
+
+/// The API error's text, else the status.
+fn reply_error(r: &Reply) -> String {
+    serde_json::from_str::<serde_json::Value>(&r.body)
+        .ok()
+        .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
+        .unwrap_or_else(|| format!("export failed ({})", r.status))
+}
+
+/// `<name>.har` in dir, with only plain characters of name; "-2", "-3", …
+/// when it exists.
+fn export_file(dir: &std::path::Path, name: &str) -> PathBuf {
+    let plain: String = name
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' => c,
+            _ => '_',
+        })
+        .take(120)
+        .collect();
+    let base = match plain.trim_start_matches('.') {
+        "" => "greywatch-traffic",
+        s => s,
+    };
+    let mut file = dir.join(format!("{base}.har"));
+    let mut n = 2;
+    while file.exists() {
+        file = dir.join(format!("{base}-{n}.har"));
+        n += 1;
+    }
+    file
 }
 
 /// The link state last sent as `api-state` ("" until the first: the UI
@@ -398,6 +459,58 @@ mod transport {
         })
     }
 
+    /// GETs path into file. The bytes go to `<file>.part` first, which is
+    /// removed when the transfer fails or the host breaks it off.
+    pub async fn download(sock: &Path, path: &str, file: &Path) -> Result<(), String> {
+        let mut part = file.as_os_str().to_owned();
+        part.push(".part");
+        let part = std::path::PathBuf::from(part);
+        let r = download_to(sock, path, &part).await;
+        let r = match r {
+            Ok(()) => tokio::fs::rename(&part, file)
+                .await
+                .map_err(|e| e.to_string()),
+            e => e,
+        };
+        if r.is_err() {
+            let _ = tokio::fs::remove_file(&part).await;
+        }
+        r
+    }
+
+    async fn download_to(sock: &Path, path: &str, part: &Path) -> Result<(), String> {
+        use tokio::io::AsyncWriteExt;
+        let late = |_| "the host did not answer in time".to_string();
+        let sent = send(sock, "GET", path, None);
+        let resp = tokio::time::timeout(super::CALL_TIMEOUT, sent)
+            .await
+            .map_err(late)??;
+        let status = resp.status().as_u16();
+        let mut body = resp.into_body();
+        if status != 200 {
+            let b = body.collect().await.map_err(|e| e.to_string())?.to_bytes();
+            return Err(super::reply_error(&Reply {
+                status,
+                body: String::from_utf8_lossy(&b).into_owned(),
+            }));
+        }
+        let mut opt = tokio::fs::OpenOptions::new();
+        opt.write(true).create(true).truncate(true);
+        opt.mode(0o600);
+        let mut out = opt.open(part).await.map_err(|e| e.to_string())?;
+        // The limit is for each piece: the whole can take long.
+        while let Some(frame) = tokio::time::timeout(super::CALL_TIMEOUT, body.frame())
+            .await
+            .map_err(late)?
+        {
+            let frame = frame.map_err(|e| format!("the export stopped before its end: {e}"))?;
+            if let Some(data) = frame.data_ref() {
+                out.write_all(data).await.map_err(|e| e.to_string())?;
+            }
+        }
+        out.flush().await.map_err(|e| e.to_string())
+    }
+
     pub enum StreamEvent {
         Up,
         Data(String, serde_json::Value),
@@ -449,6 +562,53 @@ pub fn sse_events(buf: &mut String) -> Vec<(String, serde_json::Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A whole export gets its name; one that the host breaks off, or
+    /// refuses, leaves no file.
+    #[tokio::test]
+    async fn export_is_whole_or_absent() {
+        use std::os::unix::fs::PermissionsExt;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let dir = std::env::temp_dir().join(format!("gw-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("s.sock");
+        let l = tokio::net::UnixListener::bind(&sock).unwrap();
+        let head = "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n2\r\n{}\r\n";
+        let no =
+            "HTTP/1.1 404 Not Found\r\ncontent-length: 25\r\n\r\n{\"error\":\"nothing there\"}";
+        let answers = [format!("{head}0\r\n\r\n"), head.to_string(), no.to_string()];
+        let server = tokio::spawn(async move {
+            for a in answers {
+                let (mut s, _) = l.accept().await.unwrap();
+                let mut b = vec![0u8; 4096];
+                let _ = s.read(&mut b).await.unwrap();
+                s.write_all(a.as_bytes()).await.unwrap();
+            }
+        });
+        let file = export_file(&dir, "../traffic node");
+        assert_eq!(file, dir.join("_traffic_node.har"));
+        transport::download(&sock, "/v1/http/export?", &file)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"{}");
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let second = export_file(&dir, "../traffic node");
+        assert_eq!(second, dir.join("_traffic_node-2.har"));
+        let e = transport::download(&sock, "/v1/http/export?", &second)
+            .await
+            .unwrap_err();
+        assert!(e.contains("stopped before its end"), "{e}");
+        let e = transport::download(&sock, "/v1/http/export?", &second)
+            .await
+            .unwrap_err();
+        assert_eq!(e, "nothing there");
+        server.await.unwrap();
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 2, "only the socket and the whole export");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(check_request("GET", "/v1/http/export?exe=node").is_err());
+    }
 
     /// The secret of a confirmed change goes with later changes, not with
     /// reads, and not to the UI.

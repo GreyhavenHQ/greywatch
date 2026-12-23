@@ -54,6 +54,7 @@ type Layer struct {
 	learned   []bypass.Entry
 	fold      bool // Options.FoldCase
 	home      string
+	maxBody   int // File.BodyLimit
 	// all is the all-programs file rule chain (nil: none in force);
 	// allEnforce: in enforce mode; allPrefixes: its Block prefixes.
 	all         *fsChain
@@ -78,6 +79,15 @@ func (l *Layer) Demoted() map[string]string {
 
 // LearnedBypass returns the learned MITM bypass entries pushed with the layer.
 func (l *Layer) LearnedBypass() []bypass.Entry { return append([]bypass.Entry(nil), l.learned...) }
+
+// MaxBodyBytes is the most that is kept of one request or response body; the
+// default for a nil layer. A connection keeps the value it started with.
+func (l *Layer) MaxBodyBytes() int {
+	if l == nil || l.maxBody == 0 {
+		return DefaultMaxBodyBytes
+	}
+	return l.maxBody
+}
 
 // DefaultSensitivePaths are always-audited read locations (tier 3): credentials and keys. Literal prefixes, home-relative.
 var DefaultSensitivePaths = []string{
@@ -174,7 +184,7 @@ func Compile(f *File, opt Options) (*Layer, error) {
 		return nil, err
 	}
 	fold := opt.FoldCase
-	l := &Layer{profiles: map[string]*compiled{}, fold: fold, home: home}
+	l := &Layer{profiles: map[string]*compiled{}, fold: fold, home: home, maxBody: f.BodyLimit()}
 	// E1: a Block card that fails a safety check runs as Watch; nothing
 	// else changes.
 	if l.demoted = f.Demoted(home, fold); len(l.demoted) > 0 {

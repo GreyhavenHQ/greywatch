@@ -59,6 +59,9 @@ type Flow struct {
 	// transactions of this flow for a request host. A transaction is
 	// reported only when it does; nil means none.
 	LocalCapture func(host string) bool
+	// MaxBodyBytes is the most that is kept of one body of this flow; 0:
+	// Config.MITMCapture.MaxBodyBytes. At most 2 MiB.
+	MaxBodyBytes int
 	// OnTLSFailure is called when the MITM's client-side
 	// ("client") or upstream ("upstream") handshake fails, with the error.
 	OnTLSFailure func(side string, err error)
