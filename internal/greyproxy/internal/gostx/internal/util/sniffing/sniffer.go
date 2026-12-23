@@ -395,13 +395,17 @@ func (h *Sniffer) HandleHTTP(ctx context.Context, network string, conn net.Conn,
 	ro.DstAddr = cc.RemoteAddr().String()
 	ro.Time = time.Time{}
 
-	shouldClose, err := h.httpRoundTrip(ctx, xio.NewReadWriteCloser(br, conn, conn), cc, req, ro, &pStats, log)
+	client := &clientWatch{br: br, conn: conn}
+	rw := xio.NewReadWriteCloser(client, conn, conn)
+	shouldClose, err := h.httpRoundTrip(ctx, rw, cc, client, req, ro, &pStats, log)
 	if err != nil || shouldClose {
 		return err
 	}
 
 	for {
+		// Before the wait: it already reads the next request.
 		pStats.Reset()
+		client.wait()
 
 		req, err := http.ReadRequest(br)
 		if err != nil {
@@ -416,7 +420,7 @@ func (h *Sniffer) HandleHTTP(ctx context.Context, network string, conn net.Conn,
 			log.Trace(string(dump))
 		}
 
-		if shouldClose, err := h.httpRoundTrip(ctx, xio.NewReadWriteCloser(br, conn, conn), cc, req, ro, &pStats, log); err != nil || shouldClose {
+		if shouldClose, err := h.httpRoundTrip(ctx, rw, cc, client, req, ro, &pStats, log); err != nil || shouldClose {
 			return err
 		}
 	}
@@ -476,29 +480,13 @@ func (h *Sniffer) serveH2(ctx context.Context, network string, conn net.Conn, ho
 	return nil
 }
 
-// Bounds of drainDenied.
+// Bounds of clientWatch.drain.
 const (
 	denyDrainBytes = 64 << 20
 	denyDrainTime  = 2 * time.Second
 )
 
-// drainDenied reads and drops what is left of a denied request's body, at
-// most denyDrainBytes for at most denyDrainTime, before the connection
-// closes. A close with the body still unread sends a TCP reset (Linux), and
-// the client loses the 403 it was just sent, with its X-Greywatch-Blocked
-// header (the hold hook no longer reads the body first).
-// Nothing is kept, so this holds no memory.
-func drainDenied(rw io.ReadWriteCloser, body io.ReadCloser) {
-	if body == nil || body == http.NoBody {
-		return
-	}
-	if d, ok := rw.(interface{ SetReadDeadline(time.Time) error }); ok {
-		_ = d.SetReadDeadline(time.Now().Add(denyDrainTime))
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(body, denyDrainBytes))
-}
-
-func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, req *http.Request, ro *xrecorder.HandlerRecorderObject, pStats stats.Stats, log logger.Logger) (close bool, err error) {
+func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, client *clientWatch, req *http.Request, ro *xrecorder.HandlerRecorderObject, pStats stats.Stats, log logger.Logger) (close bool, err error) {
 	close = true
 
 	ro2 := &xrecorder.HandlerRecorderObject{}
@@ -556,6 +544,11 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	// rawBody is the client's body before the capture tee: a denied
 	// request's rest is dropped from it, so the drop records nothing.
 	rawBody := req.Body
+	var upload *sendBody
+	if rawBody != nil && rawBody != http.NoBody {
+		upload = &sendBody{Reader: rawBody}
+		req.Body = upload
+	}
 	captureBody := (h.RecorderOptions != nil && h.RecorderOptions.HTTPBody) || h.OnHTTPRoundTrip != nil || GlobalHTTPRequestHoldHook != nil || GlobalMitmRequestMiddlewareHook != nil || GlobalMitmResponseHook != nil
 	if captureBody {
 		if req.Body != nil {
@@ -609,7 +602,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 			}
 			denyResp.ContentLength = int64(len(denyBody))
 			denyResp.Write(rw)
-			drainDenied(rw, rawBody)
+			client.drain(rawBody)
 			close = true
 			return
 		}
@@ -633,7 +626,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 			}
 			denyResp.ContentLength = 28
 			denyResp.Write(rw)
-			drainDenied(rw, rawBody)
+			client.drain(rawBody)
 			close = true
 			return
 		}
@@ -659,36 +652,64 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 		}
 	}
 
-	err = req.Write(cc)
-
-	if reqBody != nil {
-		ro.HTTP.Request.Body = reqBody.Content()
-		ro.HTTP.Request.ContentLength = reqBody.Length()
+	x := h.send(cc, req, upload, client)
+	// The hooks and the recorder get the request's body, which belongs to
+	// the send until that ends.
+	sent := false
+	keepBody := func() {
+		sent = true
+		if reqBody != nil {
+			ro.HTTP.Request.Body = reqBody.Content()
+			ro.HTTP.Request.ContentLength = reqBody.Length()
+		}
 	}
-
+	defer func() {
+		if err != nil && !sent && x.sentWithin(0) {
+			keepBody()
+		}
+	}()
+	resp, err := x.answer(rw, req)
 	if err != nil {
 		return
 	}
+	defer resp.Body.Close()
 
-	br := bufio.NewReader(cc)
-	var resp *http.Response
-	for {
-		xio.SetReadDeadline(cc, time.Now().Add(h.ReadTimeout))
-		resp, err = http.ReadResponse(br, req)
-		if err != nil {
-			err = fmt.Errorf("read response: %v", err)
+	// A refusal while the upload still runs, or any answer after the upload
+	// failed: the client gets the answer, and the connection ends with it,
+	// because the server does not take the rest of the body. Any other early
+	// answer goes along with the upload, which goes on to its end.
+	grace := time.Duration(0)
+	if resp.StatusCode >= http.StatusBadRequest {
+		grace = uploadEndTime
+	}
+	ended := x.sentWithin(grace)
+	refused := ended && x.err != nil || !ended && resp.StatusCode >= http.StatusBadRequest
+	if refused {
+		resp.Close = true
+	}
+	awaitSent := func() {
+		if sent {
 			return
 		}
-		if resp.StatusCode == http.StatusContinue {
-			resp.Write(rw)
-			resp.Body.Close()
-			continue
+		if refused {
+			// These end the send: its write fails, or its read times out.
+			_ = cc.Close()
+			_ = client.conn.SetReadDeadline(time.Now().Add(denyDrainTime))
+			if !x.sentWithin(2 * denyDrainTime) {
+				reqBody = nil
+				return
+			}
+			client.drain(rawBody)
+		} else {
+			<-x.sent
 		}
-
-		break
+		keepBody()
 	}
-	defer resp.Body.Close()
-	xio.SetReadDeadline(cc, time.Time{})
+	// The response hook gets the whole request, so with it an early answer
+	// waits for the end of the upload. Nothing sets this hook today.
+	if !refused && (resp.StatusCode == http.StatusSwitchingProtocols || GlobalMitmResponseHook != nil) {
+		awaitSent()
+	}
 
 	ro.HTTP.StatusCode = resp.StatusCode
 	ro.HTTP.Response.Header = resp.Header
@@ -778,7 +799,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 			ContainerName:   containerName,
 			DurationMs:      time.Since(ro.Time).Milliseconds(),
 		}
-		if reqBody != nil {
+		if reqBody != nil && sent {
 			mwInfo.RequestBody = reqBody.Content()
 		}
 		// Read response body for the hook if captured
@@ -835,6 +856,9 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 		ro.HTTP.Response.ContentLength = respBody.Length()
 	}
 
+	if err == nil {
+		awaitSent()
+	}
 	if err != nil {
 		err = fmt.Errorf("write response: %w", err)
 		return
@@ -877,7 +901,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	}
 
 	if resp.ContentLength >= 0 {
-		close = resp.Close
+		close = resp.Close || x.err != nil
 	}
 
 	return
