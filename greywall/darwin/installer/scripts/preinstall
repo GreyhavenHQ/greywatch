@@ -1,5 +1,5 @@
 #!/bin/sh
-# Quit any running GreywatchEE before the new payload is laid down. Replacing the
+# Quit any running Greywatch before the new payload is laid down. Replacing the
 # app bundle under a running instance leaves a stale process whose on-disk code no
 # longer matches the running image; the privileged helper's peer check then
 # rejects it with errSecCSStaticCodeChanged ("couldn't communicate with a helper
@@ -7,13 +7,13 @@
 #
 # Best-effort and must NEVER fail the install, so no `set -e`; always exit 0.
 
-app_name="GreywatchEE"
+app_name="Greywatch"
 
 # Graceful quit in the console user's GUI session (osascript run as root can't
 # reach the user's apps, so hop into their session). No console user -> skip.
 console_uid=$(stat -f %u /dev/console 2>/dev/null || echo 0)
 if [ "$console_uid" -ne 0 ]; then
-    # By bundle id: the bundle is "Greywatch" now, "GreywatchEE" in old installs.
+    # By bundle id, so an old install with another bundle name quits too.
     launchctl asuser "$console_uid" /usr/bin/osascript \
         -e 'if application id "co.greywatch.app" is running then tell application id "co.greywatch.app" to quit' 2>/dev/null
 fi
@@ -27,7 +27,8 @@ while [ "$i" -lt 10 ]; do
 done
 pkill -x "$app_name" 2>/dev/null
 
-# A pre-rename install may still be running under the old name.
+# An old install may still be running under an earlier name.
+pkill -x GreywatchEE 2>/dev/null
 pkill -x GreywallEE 2>/dev/null
 
 # The desktop app is replaced too (it quits with the host;

@@ -1,12 +1,12 @@
-# nfpm packaging for the Linux EE endpoint (`just pkg`).
-name: greywatch-ee
+# nfpm packaging for the Linux endpoint (`just pkg`).
+name: greywatch-server
 arch: ${GOARCH}
 platform: linux
 version: ${VERSION}
 section: net
 priority: optional
 maintainer: Greyhaven
-description: Greywatch EE endpoint — transparent proxy with per-process attribution, HTTPS inspection and filesystem monitoring.
+description: Greywatch endpoint — transparent proxy with per-process attribution, HTTPS inspection and filesystem monitoring.
 vendor: Greyhaven
 license: Apache-2.0
 depends:
@@ -17,16 +17,16 @@ overrides:
     depends: [nftables, ca-certificates, systemd, passwd]
     # polkitd (pkcheck): the local API's unlock
     recommends: [libnss3-tools, "polkitd | policykit-1"]
-    # greywatch-ee-desktop (the Python tray) is gone: its last versions
-    # depend on their own greywatch-ee version, so an upgrade removes it.
-    # It has no scripts: nothing runs when it goes.
-    conflicts: [greywatch-ee-desktop]
-    replaces: [greywatch-ee-desktop]
+    # Old packages that this one takes the place of: greywatch-ee (the
+    # earlier name of this package) and greywatch-ee-desktop (the removed
+    # Python tray, which has no scripts: nothing runs when it goes).
+    conflicts: [greywatch-ee, greywatch-ee-desktop]
+    replaces: [greywatch-ee, greywatch-ee-desktop]
   rpm:
     depends: [nftables, ca-certificates, systemd, shadow-utils]
     recommends: [nss-tools, polkit]
     # rpm: replaces = Obsoletes (as deb above).
-    replaces: [greywatch-ee-desktop]
+    replaces: [greywatch-ee, greywatch-ee-desktop]
 contents:
   - src: linux/out/greywatchd-${GOARCH}
     dst: /usr/bin/greywatchd
@@ -45,18 +45,18 @@ contents:
     dst: /etc/greywatch/mitm-bypass.txt
     type: config|noreplace
   - src: linux/packaging/greywatchd.json.example
-    dst: /usr/share/doc/greywatch-ee/greywatchd.json.example
+    dst: /usr/share/doc/greywatch-server/greywatchd.json.example
   - src: ../LICENSE
-    dst: /usr/share/doc/greywatch-ee/LICENSE
+    dst: /usr/share/doc/greywatch-server/LICENSE
   - src: ../NOTICE
-    dst: /usr/share/doc/greywatch-ee/NOTICE
+    dst: /usr/share/doc/greywatch-server/NOTICE
   - src: ../THIRD-PARTY-LICENSES.txt
-    dst: /usr/share/doc/greywatch-ee/THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/greywatch-server/THIRD-PARTY-LICENSES.txt
 scripts:
   postinstall: linux/packaging/postinstall.sh
   preremove: linux/packaging/preremove.sh
   postremove: linux/packaging/postremove.sh
 rpm:
   scripts:
-    # Starts greywatchd again after greywatch replaced greywatch-ee.
+    # Starts greywatchd again after greywatch replaced greywatch-server.
     posttrans: linux/packaging/posttrans.sh

@@ -9,7 +9,7 @@ trap 'rm -rf "$build_dir"; docker image rm "$image" >/dev/null 2>&1 || true' EXI
 for pkg in attrib fsmon netcap ctl catrust; do
     go test -race -c -o "$build_dir/$pkg.test" "./linux/internal/$pkg"
 done
-docker build -t greywatch-ee-test linux/testing
+docker build -t greywatch-test linux/testing
 cat > "$build_dir/run.sh" <<'RUN'
 #!/bin/sh
 set -eu

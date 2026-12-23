@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install a local package or a versioned Linux EE release.
+# Install a local package or a versioned Linux release.
 set -eu
 usage() { echo "usage: $0 --package PATH | --version VERSION [--base-url URL]"; }
 package= version= base_url=${GREYWATCH_RELEASE_URL:-}
@@ -23,9 +23,9 @@ if [ -z "$package" ]; then
     case "$version" in ''|*[!0-9A-Za-z.+-]*) usage >&2; exit 2 ;; esac
     temp_dir=$(mktemp -d)
     trap 'rm -rf "$temp_dir"' EXIT HUP INT TERM
-    name="greywatch-ee_${version}_${arch}.${format}"
+    name="greywatch-server_${version}_${arch}.${format}"
     [ -n "$base_url" ] || { echo 'Set --base-url or GREYWATCH_RELEASE_URL to the release download URL.' >&2; exit 2; }
-    release_url="${base_url%/}/linux-ee-v$version"
+    release_url="${base_url%/}/linux-v$version"
     : "${GREYWATCH_RELEASE_PUBLIC_KEY:?Set the independently obtained minisign public key}"
     command -v minisign >/dev/null 2>&1 || { echo 'Install minisign before downloading a release.' >&2; exit 1; }
     header="$temp_dir/download.headers"

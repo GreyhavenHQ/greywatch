@@ -12,7 +12,7 @@ import (
 // The extension keeps
 // each user's last local layer in its own storage (root only) and applies
 // it when it starts. Before, after a restart the built-in rule that
-// guards ee/local-layer.json was not in force until the user's GreywatchEE
+// guards data/local-layer.json was not in force until the user's Greywatch
 // pushed the layer again, so a program that started first (a LaunchAgent)
 // could write the file directly.
 

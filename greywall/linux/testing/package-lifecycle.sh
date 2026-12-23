@@ -23,7 +23,7 @@ install -d -m 0755 /etc/greywatch
 cat > /etc/greywatch/greywatchd.json <<'JSON'
 {"attribution":"ebpf","intercept_ports":[80,443],"package_identity":false}
 JSON
-install_pkg() { "$repo/linux/install.sh" --package "$repo/linux/out/greywatch-ee_$1_$arch.$format"; }
+install_pkg() { "$repo/linux/install.sh" --package "$repo/linux/out/greywatch-server_$1_$arch.$format"; }
 wait_ready() {
     for _ in $(seq 1 120); do
         if greywatchctl status --json > "$art/status.json" 2>/dev/null && python3 - "$art/status.json" <<'PY'
@@ -44,7 +44,7 @@ systemctl show greywatchd -p CapabilityBoundingSet -p NoNewPrivileges -p MainPID
 key_before=$(sha256sum /var/lib/greywatch/mitm-ca.key)
 pid_before=$(systemctl show greywatchd -p MainPID --value)
 echo preserved > /var/lib/greywatch/upgrade-sentinel
-runuser -u gwtest -- curl --fail --silent --show-error --max-time 15 https://example.com/ -o /home/gwtest/ee-test.html
+runuser -u gwtest -- curl --fail --silent --show-error --max-time 15 https://example.com/ -o /home/gwtest/gw-test.html
 runuser -u gwtest -- sh -c '. /etc/profile.d/greywatch-ca.sh; node -e '\''require("https").get("https://example.com/", r=>{r.resume(); if(r.statusCode!==200)process.exitCode=1}).on("error",e=>{console.error(e);process.exitCode=1})'\'''
 certutil -L -d sql:/home/gwtest/.pki/nssdb -n 'Greywatch MITM CA' > "$art/nss-cert.txt"
 [[ $(stat -c %U /home/gwtest/.pki/nssdb/cert9.db) == gwtest ]]
@@ -99,7 +99,7 @@ install_pkg 0.0.3
 ! systemctl is-enabled --quiet greywatchd
 ! systemctl is-active --quiet greywatchd
 [[ $(sha256sum /var/lib/greywatch/mitm-ca.key) == "$key_before" ]]
-if [[ $format == deb ]]; then apt-get purge -y greywatch-ee; else dnf remove -y greywatch-ee; fi
+if [[ $format == deb ]]; then apt-get purge -y greywatch-server; else dnf remove -y greywatch-server; fi
 ! systemctl is-active --quiet greywatchd
 ! nft list table inet greywatch >/dev/null 2>&1
 [[ ! -e /etc/greywatch/mitm-ca.crt && ! -e /etc/profile.d/greywatch-ca.sh && ! -e /var/lib/greywatch ]]

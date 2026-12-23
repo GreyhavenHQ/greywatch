@@ -6,13 +6,13 @@ import os.log
 /// Takes outbound TCP flows and hands each to the Go core, which owns the
 /// upstream socket, sniffs SNI/Host, and relays bytes.
 ///
-/// Failure posture (explicit policy): Greywatch EE is **fail-open**. It's a
+/// Failure posture (explicit policy): Greywatch is **fail-open**. It's a
 /// monitor, not an enforcement point — if the extension isn't running, fails to
 /// start, or declines a flow, the system carries that traffic directly and
 /// connectivity is preserved. We deliberately do NOT fail-closed (block traffic
 /// when the proxy is down): that would require an always-on
 /// content-filter/enforcement component and is a non-goal for v0. Revisit if
-/// Greywatch EE becomes a deny-by-default enforcement point rather than an
+/// Greywatch becomes a deny-by-default enforcement point rather than an
 /// observer.
 final class TransparentProxyProvider: NETransparentProxyProvider {
     static let log = Logger(subsystem: AppIdentifiers.networkExtension, category: "proxy")

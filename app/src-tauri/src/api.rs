@@ -28,7 +28,7 @@ fn default_socket() -> PathBuf {
     // The host app's store dir in its app-group container
     // (the state dir + "/local", see LocalLayer.storeDir).
     let home = std::env::var("HOME").unwrap_or_default();
-    PathBuf::from(home).join("Library/Group Containers/group.co.greywatch/ee/local/api.sock")
+    PathBuf::from(home).join("Library/Group Containers/group.co.greywatch/data/local/api.sock")
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -1,2 +1,2 @@
-FROM greywatch-ee-test
+FROM greywatch-test
 COPY . /tests/

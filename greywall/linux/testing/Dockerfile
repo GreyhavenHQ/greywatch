@@ -1,4 +1,4 @@
-# Test image for the Linux EE endpoint: Go plus the runtime tools the
+# Test image for the Linux endpoint: Go plus the runtime tools the
 # privileged integration tests exercise (nftables, NSS certutil, curl).
 # The BPF toolchain is pinned so checked-in objects regenerate byte for byte.
 ARG BASE_IMAGE=golang@sha256:9fdc884aacc3bec89b20ffc69f4bb369c78210e3e4f600387b5128b12c199f81

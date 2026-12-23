@@ -43,7 +43,7 @@ destination host:
 
 ## Delivery
 
-The host app (`GreywatchEE`) runs as the user. It pushes the user's layer
+The host app (`Greywatch`) runs as the user. It pushes the user's layer
 (`profile.Push`: uid, home, the layer file, the learned bypass) to both
 extensions:
 

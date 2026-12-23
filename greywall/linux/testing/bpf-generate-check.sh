@@ -6,7 +6,7 @@ repo_dir=$(cd "$(dirname "$0")/../.." && pwd)
 # greywall/ is a subtree; go.mod is one level up, so the
 # container gets the whole repo and works in /w/greywall.
 top=$(git -C "$repo_dir" rev-parse --show-toplevel)
-image=${GREYWATCH_TEST_IMAGE:-greywatch-ee-test}
+image=${GREYWATCH_TEST_IMAGE:-greywatch-test}
 docker build -q -t "$image" "$repo_dir/linux/testing" >/dev/null
 # The private greyproxy module is resolved with the caller's git URL rewrite.
 container=$(docker create -w /w/greywall -e GOFLAGS=-buildvcs=false -e GOWORK=off \

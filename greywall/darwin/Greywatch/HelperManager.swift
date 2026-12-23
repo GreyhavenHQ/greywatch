@@ -52,7 +52,7 @@ enum HelperManager {
         // rather than trusting file presence.
         if FileManager.default.fileExists(atPath: systemDaemonPlist) {
             return await liveness(
-                ifDead: .unavailable("The privileged helper is installed but not responding — reinstall GreywatchEE."))
+                ifDead: .unavailable("The privileged helper is installed but not responding — reinstall Greywatch."))
         }
 
         let service = SMAppService.daemon(plistName: plistName)
@@ -60,7 +60,7 @@ enum HelperManager {
         switch service.status {
         case .enabled:
             return await liveness(
-                ifDead: .unavailable("The privileged helper is registered but not responding — reinstall GreywatchEE."))
+                ifDead: .unavailable("The privileged helper is registered but not responding — reinstall Greywatch."))
         case .requiresApproval:
             log.notice("helper daemon requires approval in System Settings")
             SMAppService.openSystemSettingsLoginItems()
@@ -76,7 +76,7 @@ enum HelperManager {
             }
             if service.status == .enabled {
                 return await liveness(
-                    ifDead: .unavailable("The privileged helper is registered but not responding — reinstall GreywatchEE."))
+                    ifDead: .unavailable("The privileged helper is registered but not responding — reinstall Greywatch."))
             }
             log.notice("helper daemon registered; awaiting approval in System Settings")
             SMAppService.openSystemSettingsLoginItems()

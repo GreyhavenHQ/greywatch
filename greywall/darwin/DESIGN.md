@@ -1,4 +1,4 @@
-# Greywatch EE - macOS flow proxy (SNI-sourced)
+# Greywatch - macOS flow proxy (SNI-sourced)
 
 | Field | Details |
 |-------|---------|
@@ -49,7 +49,7 @@ Hard constraint: only Swift/ObjC can subclass an `NEProvider` and call
 `Security.framework` with the kernel audit token. So Swift stays a thin shim
 ("bootstrap") and all proxy/sniff/cache/logging logic lives in Go.
 
-### GreywatchEE.app — Swift / SwiftUI (control plane)
+### Greywatch.app — Swift / SwiftUI (control plane)
 
 - Activate and manage the system extension (`OSSystemExtensionRequest`).
 - Dashboard UI; start/stop; configuration.
@@ -330,7 +330,7 @@ itself (those need the NE + `system-extension.install` entitlements and must run
 from the app bundle that contains the extension). So the pane shells out to **the
 app itself** running headlessly:
 
-- **App `--install-step` mode** (`GreywatchEE/InstallStep.swift`) — `AppMain.main`
+- **App `--install-step` mode** (`Greywatch/InstallStep.swift`) — `AppMain.main`
   checks the launch args before any GUI starts; `--install-step sysex|proxy|ca`
   (and `--install-check proxy|ca`) runs that one operation and `exit`s with a
   status code (0 ok, 2 permission-denied, 1 error). The operations live in
@@ -339,7 +339,7 @@ app itself** running headlessly:
   `HelperClient`) — the same code the app uses at runtime. Because the **app** is
   the calling process, the activated extension and the NE config are owned by the
   app's identity, so normal launch **reuses** them (no second prompt) and the
-  extension shows as "Greywatch EE".
+  extension shows as "Greywatch".
 - **Setup section** (`InstallerSetupPane/SetupPane.m`, `SetupPane.bundle`) — a
   post-`Install` Installer section whose panes (HeadsUp → ApproveSysex →
   ApproveProxy → TrustCert → Final) `NSTask` the app binary with the verbs above,

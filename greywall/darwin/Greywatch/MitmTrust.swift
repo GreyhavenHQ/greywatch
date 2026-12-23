@@ -45,7 +45,7 @@ enum MitmTrust {
             case .certMissing: return "MITM CA cert not found (is the proxy running?)"
             case .cancelled: return "User cancelled the trust prompt"
             case .needsApproval:
-                return "Approve “GreywatchEE” in System Settings > Login Items, then try again."
+                return "Approve “Greywatch” in System Settings > Login Items, then try again."
             case .helperUnavailable(let msg): return msg
             case .install(let msg): return "Failed to install the certificate: \(msg)"
             }

@@ -1,4 +1,4 @@
-# Greywatch EE — Threat Model
+# Greywatch — Threat Model
 
 **Scope:** the macOS endpoint (SwiftUI app + NE proxy + Endpoint Security system
 extensions). It records per-connection **net events** and **filesystem-access

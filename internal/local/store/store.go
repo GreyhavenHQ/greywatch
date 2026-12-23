@@ -251,7 +251,7 @@ func Open(dir string, opt Options) (*Store, error) {
 		return nil, fmt.Errorf("store: meta schema: %w", err)
 	}
 	// One encoder per CPU (the default) each kept a 16 MiB history once
-	// used: 128 MiB in a heap profile of GreywatchEE. Only the writer and
+	// used: 128 MiB in a heap profile of Greywatch. Only the writer and
 	// AI runs compress, so two are enough; lower memory keeps the history
 	// at the window (8 MiB) plus one block. The window, so the ratio, is
 	// the same.

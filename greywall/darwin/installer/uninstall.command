@@ -76,6 +76,7 @@ if [ "$console_uid" -ne 0 ]; then
 fi
 
 echo "==> Stopping the app"
+pkill -x Greywatch 2>/dev/null
 pkill -x GreywatchEE 2>/dev/null
 pkill -x GreywallEE 2>/dev/null
 pkill -x greywatch-app 2>/dev/null
@@ -92,10 +93,13 @@ echo "==> Deactivating the system extensions (macOS can ask for your password ag
 # CLI only when the app binary is already gone or no one is logged in.
 host_exec=""
 for app in "$APP" "$OLD_APP" "$MOVED_APP"; do
-    if [ -x "$app/Contents/MacOS/GreywatchEE" ]; then
-        host_exec="$app/Contents/MacOS/GreywatchEE"
-        break
-    fi
+    # GreywatchEE: the executable's name in an old install.
+    for exe in Greywatch GreywatchEE; do
+        if [ -x "$app/Contents/MacOS/$exe" ]; then
+            host_exec="$app/Contents/MacOS/$exe"
+            break 2
+        fi
+    done
 done
 if [ -n "$host_exec" ] && [ "$console_uid" -ne 0 ]; then
     launchctl asuser "$console_uid" "$host_exec" --install-step sysex-uninstall

@@ -1,6 +1,6 @@
 #!/bin/sh
 # rpm only: runs once the whole transaction is done. When greywatch replaced
-# greywatch-ee (Obsoletes), rpm ran the old package's preremove after this
+# greywatch-server (Obsoletes), rpm ran the old package's preremove after this
 # package's postinstall: it stopped and disabled greywatchd and removed its
 # trust, and left the .package-removed marker. Start the service again; on
 # start it installs the trust again.

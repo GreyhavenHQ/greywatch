@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-# greywatch and greywatch-ee use these same scripts and own the same data.
+# greywatch and greywatch-server use these same scripts and own the same data.
 # When one replaces the other (deb Conflicts/Replaces, rpm Obsoletes), the old
 # package's purge (deb: a later "apt purge" of its rc entry; rpm: the erase in
 # the same transaction, "0") must not delete the data, the CA and the

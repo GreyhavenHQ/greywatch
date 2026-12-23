@@ -1,7 +1,7 @@
 # The combined package, the daemon and the
 # desktop app in one, so a double-click in the software app (App Center,
 # GNOME Software, Discover) installs everything: the postinstall enables
-# greywatchd, the app is in the menu. It takes the place of greywatch-ee
+# greywatchd, the app is in the menu. It takes the place of greywatch-server
 # (provides it) and of the
 # Tauri-only "greywatch" deb.
 name: greywatch
@@ -31,24 +31,24 @@ overrides:
       - libayatana-appindicator3-1
     # polkitd (pkcheck): the local API's unlock
     recommends: [libnss3-tools, "polkitd | policykit-1"]
-    provides: ["greywatch-ee (= ${DEB_VERSION})"]
-    # greywatch-ee-desktop: the removed Python tray (nfpm.yaml).
-    conflicts: [greywatch-ee, greywatch-ee-desktop]
-    replaces: [greywatch-ee, greywatch-ee-desktop]
+    provides: ["greywatch-server (= ${DEB_VERSION})"]
+    # greywatch-ee, greywatch-ee-desktop: old packages (nfpm.yaml).
+    conflicts: [greywatch-server, greywatch-ee, greywatch-ee-desktop]
+    replaces: [greywatch-server, greywatch-ee, greywatch-ee-desktop]
   rpm:
     depends: [nftables, ca-certificates, systemd, shadow-utils, webkit2gtk4.1, gtk3]
     # libayatana-appindicator-gtk3: the tray; weak (RHEL has it in EPEL
     # only); without it the app runs without a tray.
     recommends: [nss-tools, polkit, libayatana-appindicator-gtk3]
-    provides: ["greywatch-ee = ${RPM_VERSION}"]
-    # As deb: never both. Without Conflicts, dnf installed a greywatch-ee of
+    provides: ["greywatch-server = ${RPM_VERSION}"]
+    # As deb: never both. Without Conflicts, dnf installed a greywatch-server of
     # the same version next to greywatch (same files, same content). rpm
     # ignores the conflict with this package's own provides.
-    conflicts: [greywatch-ee]
-    # rpm: replaces = Obsoletes. "<=": greywatch also replaces a greywatch-ee
+    conflicts: [greywatch-server]
+    # rpm: replaces = Obsoletes. "<=": greywatch also replaces a greywatch-server
     # of its own version (the server download of the same build), as apt
-    # does; a newer greywatch-ee is refused by the conflict.
-    replaces: ["greywatch-ee <= ${RPM_VERSION}", greywatch-ee-desktop]
+    # does; a newer greywatch-server is refused by the conflict.
+    replaces: ["greywatch-server <= ${RPM_VERSION}", greywatch-ee, greywatch-ee-desktop]
 contents:
   # The daemon (as nfpm.yaml).
   - src: linux/out/greywatchd-${GOARCH}
@@ -105,5 +105,5 @@ scripts:
   postremove: linux/out/postremove-app.sh
 rpm:
   scripts:
-    # Starts greywatchd again after greywatch replaced greywatch-ee.
+    # Starts greywatchd again after greywatch replaced greywatch-server.
     posttrans: linux/packaging/posttrans.sh

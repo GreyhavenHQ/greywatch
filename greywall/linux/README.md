@@ -76,12 +76,12 @@ and UDP in the connect hooks) that record the owner of a QUIC socket.
 
 ## Install and upgrade
 
-Build packages with `VERSION=0.1.0 just pkg`, or download a Linux EE release.
+Build packages with `VERSION=0.1.0 just pkg`, or download a Linux release.
 The tag workflow publishes `.deb` and `.rpm` packages for amd64 and arm64,
-`SHA256SUMS`, and `install.sh` on tags named `linux-ee-vVERSION`.
+`SHA256SUMS`, and `install.sh` on tags named `linux-vVERSION`.
 
 ```sh
-sudo ./install.sh --package ./greywatch-ee_0.1.0_amd64.deb
+sudo ./install.sh --package ./greywatch-server_0.1.0_amd64.deb
 # A published release: install minisign and obtain the trusted public key first.
 sudo GREYWATCH_RELEASE_PUBLIC_KEY="$GREYWATCH_RELEASE_PUBLIC_KEY" ./install.sh --version 0.1.0
 ```
@@ -91,7 +91,7 @@ The installer uses HTTPS, chooses the native architecture and package manager,
 and verifies the manifest signature before checking the selected package checksum.
 Package installation starts the service. Updates preserve the CA key and the
 local store, restart a running service, and leave an operator-disabled
-service disabled. Remove with `apt purge greywatch-ee` or `dnf remove greywatch-ee`.
+service disabled. Remove with `apt purge greywatch-server` or `dnf remove greywatch-server`.
 Removal stops interception and removes managed trust entries; purge also
 removes daemon state.
 
@@ -245,7 +245,7 @@ the release tag, extract the tested build artifact to `greywall/linux/out`, comp
 its manifest with the build output, verify `sha256sum -c SHA256SUMS`, sign the
 manifest with `minisign -Sm greywall/linux/out/SHA256SUMS -s /path/to/release.key`,
 then attach the packages, `SHA256SUMS`, `SHA256SUMS.minisig` and `install.sh` to
-the `linux-ee-vVERSION` release. Do not rebuild between testing and signing.
+the `linux-vVERSION` release. Do not rebuild between testing and signing.
 Base container images are digest-pinned; apt dependencies still come from distro
 repositories, so privileged jobs must run on disposable runners.
 

@@ -14,14 +14,14 @@ func TestIsSelf(t *testing.T) {
 	const team = "ABCDE12345"
 	SetSelfTeam(team)
 	t.Cleanup(func() { SetSelfTeam("") })
-	const ee = "/Applications/Greywatch.app/Contents/MacOS/GreywatchEE"
+	const host = "/Applications/Greywatch.app/Contents/MacOS/Greywatch"
 	const ui = "/Applications/Greywatch.app/Contents/Helpers/GreywatchUI.app/Contents/MacOS/"
 	for _, c := range []struct {
 		goos, exe, path, team string
 		want                  bool
 	}{
 		// Installed programs (the one macOS app; the packages).
-		{"darwin", "co.greywatch.app", ee, team, true},
+		{"darwin", "co.greywatch.app", host, team, true},
 		{"darwin", "co.greywatch.desktop", ui + "greywatch-app", team, true},
 		{"darwin", "greywatch-ai", ui + "greywatch-ai", team, true},
 		{"linux", "/usr/bin/greywatch-ai", "/usr/bin/greywatch-ai", "", true},
@@ -34,12 +34,12 @@ func TestIsSelf(t *testing.T) {
 		{"darwin", "co.greywatch.app", "", team, false},           // a signing id with no path
 		{"darwin", "greywatch-ai", "/Users/u/bin/greywatch-ai", team, false},
 		// The path alone is not enough.
-		{"darwin", "co.greywatch.app", ee, "", false},           // no verified team (unsigned, ad-hoc, or invalid signature)
-		{"darwin", "co.greywatch.app", ee, "TEAM00000X", false}, // another team at our path
+		{"darwin", "co.greywatch.app", host, "", false},           // no verified team (unsigned, ad-hoc, or invalid signature)
+		{"darwin", "co.greywatch.app", host, "TEAM00000X", false}, // another team at our path
 		{"linux", "/usr/bin/greywatch-app (not the installed file)", "/usr/bin/greywatch-app (not the installed file)", "", false},
-		// The layout before the one app: not installed any more;
-		// an admin-group user could create it in /Applications.
-		{"darwin", "co.greywatch.app", "/Applications/GreywatchEE.app/Contents/MacOS/GreywatchEE", team, false},
+		// Other layouts are not installed: an admin-group user could
+		// create them in /Applications.
+		{"darwin", "co.greywatch.app", "/Applications/Greywatch Host.app/Contents/MacOS/Greywatch", team, false},
 		{"darwin", "co.greywatch.desktop", "/Applications/Greywatch.app/Contents/MacOS/greywatch-app", team, false},
 		// Not ours, as before.
 		{"darwin", "com.anthropic.claude-code", "/Users/u/.local/share/claude/versions/2.1.332", team, false},
@@ -47,7 +47,7 @@ func TestIsSelf(t *testing.T) {
 		{"linux", "/usr/bin/greywatch-ctl", "", "", false},
 		{"linux", "", "", "", false},
 		// Another OS's path does not count.
-		{"linux", "", ee, "", false},
+		{"linux", "", host, "", false},
 		{"darwin", "", "/usr/bin/greywatch-ai", team, false},
 	} {
 		if got := isSelfOn(c.goos, c.exe, c.path, c.team); got != c.want {
@@ -56,7 +56,7 @@ func TestIsSelf(t *testing.T) {
 	}
 	// macOS: no team set (an unsigned host app).
 	SetSelfTeam("")
-	if isSelfOn("darwin", "co.greywatch.app", ee, "") {
+	if isSelfOn("darwin", "co.greywatch.app", host, "") {
 		t.Error("darwin: matched with no team set")
 	}
 }
@@ -72,7 +72,7 @@ func TestSelfDropped(t *testing.T) {
 	for p := range selfPaths[runtime.GOOS] {
 		if strings.Contains(p, "greywatch-app") {
 			desktopApp = p
-		} else if hostApp == "" || strings.Contains(p, "GreywatchEE") {
+		} else if hostApp == "" || strings.HasSuffix(p, "/Contents/MacOS/Greywatch") {
 			hostApp = p
 		}
 	}

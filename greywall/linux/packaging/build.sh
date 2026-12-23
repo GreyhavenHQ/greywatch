@@ -55,7 +55,7 @@ for GOARCH in ${ARCHES:-amd64 arm64}; do
         go build -trimpath -tags "$tags" -ldflags "-s -w -X main.version=$VERSION" \
             -o "linux/out/$binary-$GOARCH" "./linux/cmd/$binary"
     done
-    packages="greywatch-ee"
+    packages="greywatch-server"
     # The combined package (daemon + desktop
     # app) for each architecture whose desktop binary was built
     # (linux/out/greywatch-app-$GOARCH, `tauri build --no-bundle`).
@@ -91,7 +91,7 @@ import hashlib, pathlib, sys
 root = pathlib.Path('linux/out')
 lines = [f'{hashlib.sha256((root / "install.sh").read_bytes()).hexdigest()}  install.sh\n']
 for arch in sys.argv[2:]:
-    for package in ('greywatch-ee', 'greywatch'):
+    for package in ('greywatch-server', 'greywatch'):
         for fmt in ('deb', 'rpm'):
             path = root / f'{package}_{sys.argv[1]}_{arch}.{fmt}'
             if package == 'greywatch' and not path.exists():

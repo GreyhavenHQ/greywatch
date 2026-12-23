@@ -32,7 +32,7 @@ func TestCertVarsIn(t *testing.T) {
 	}{
 		{"session", procArgs(2, "/py", "py", "x.py", "HOME=/Users/a", "SSL_CERT_FILE="+ours), true, true},
 		{"requests only", procArgs(1, "/py", "py", "REQUESTS_CA_BUNDLE="+ours), true, true},
-		{"an earlier ca-env.sh", procArgs(1, "/py", "py", "SSL_CERT_FILE=/Users/a/Library/Group Containers/group.co.greywatch/ee/ca-bundle.pem"), true, true},
+		{"an earlier ca-env.sh", procArgs(1, "/py", "py", "SSL_CERT_FILE=/Users/a/Library/Group Containers/group.co.greywatch/data/ca-bundle.pem"), true, true},
 		{"another value", procArgs(1, "/py", "py", "SSL_CERT_FILE=/etc/corp.pem"), false, true},
 		{"none", procArgs(1, "/py", "py", "HOME=/Users/a"), false, true},
 		{"an argument, not the environment", procArgs(2, "/py", "py", "SSL_CERT_FILE="+ours), false, false},

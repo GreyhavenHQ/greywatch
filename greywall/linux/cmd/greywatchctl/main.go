@@ -34,7 +34,7 @@ var (
 )
 
 func main() {
-	root := &cobra.Command{Use: "greywatchctl", Short: "Control and inspect the Greywatch EE endpoint daemon", SilenceUsage: true}
+	root := &cobra.Command{Use: "greywatchctl", Short: "Control and inspect the Greywatch endpoint daemon", SilenceUsage: true}
 	root.PersistentFlags().StringVar(&socket, "socket", config.DefaultSocket, "greywatchd control socket")
 	root.Version = version
 
@@ -184,7 +184,7 @@ func runStatus(*cobra.Command, []string) error {
 	}
 	var w strings.Builder
 	defer func() { fmt.Print(w.String()) }()
-	fmt.Fprintf(&w, "Greywatch EE %s\n\n", logx.SafeText(d.Version))
+	fmt.Fprintf(&w, "Greywatch %s\n\n", logx.SafeText(d.Version))
 	line := func(k, v string) { fmt.Fprintf(&w, "  %-22s %s\n", k, logx.SafeText(v)) }
 
 	w.WriteString("Proxy\n")

@@ -1,4 +1,4 @@
-name: GreywatchEE
+name: Greywatch
 options:
   bundleIdPrefix: co.greywatch
   deploymentTarget:
@@ -63,22 +63,22 @@ settings:
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
 
 targets:
-  GreywatchEE:
+  Greywatch:
     type: application
     platform: macOS
     sources:
-      - path: GreywatchEE
+      - path: Greywatch
       - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_APP_BUNDLE_ID)
-        PRODUCT_NAME: GreywatchEE
-        INFOPLIST_FILE: GreywatchEE/Info.plist
+        PRODUCT_NAME: Greywatch
+        INFOPLIST_FILE: Greywatch/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Link the endpoint c-archive (local store, ingest). Needs libresolv +
         # CoreFoundation/Security for Go's net/crypto on darwin, same as the
         # extension's core archive.
-        SWIFT_OBJC_BRIDGING_HEADER: GreywatchEE/Bridging.h
+        SWIFT_OBJC_BRIDGING_HEADER: Greywatch/Bridging.h
         HEADER_SEARCH_PATHS: $(SRCROOT)/endpoint/out
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/endpoint/out
         OTHER_LDFLAGS: -lgreywatchendpoint -lresolv -framework CoreFoundation -framework Security
@@ -87,10 +87,10 @@ targets:
       configs:
         Debug:
           PROVISIONING_PROFILE_SPECIFIER: greywatch-app-development
-          CODE_SIGN_ENTITLEMENTS: GreywatchEE/GreywatchEE.debug.entitlements
+          CODE_SIGN_ENTITLEMENTS: Greywatch/Greywatch.debug.entitlements
         Release:
           PROVISIONING_PROFILE_SPECIFIER: greywatch-app-developerid
-          CODE_SIGN_ENTITLEMENTS: GreywatchEE/GreywatchEE.entitlements
+          CODE_SIGN_ENTITLEMENTS: Greywatch/Greywatch.entitlements
     dependencies:
       - target: ProxyExtension
         embed: true
@@ -247,7 +247,7 @@ targets:
     dependencies:
       - sdk: InstallerPlugins.framework
 
-  GreywatchEETests:
+  GreywatchTests:
     type: bundle.unit-test
     platform: macOS
     sources:
@@ -257,10 +257,10 @@ targets:
       - path: Shared/ProxyIPC.swift
       - path: Shared/ProxyHealth.swift
       - path: Shared/AppIdentifiers.swift
-      - path: GreywatchEE/SysexResult.swift
-      - path: GreywatchEE/ExtensionStartError.swift
-      - path: GreywatchEE/TrustedRoots.swift
-      - path: GreywatchEE/CAEnvPlan.swift
+      - path: Greywatch/SysexResult.swift
+      - path: Greywatch/ExtensionStartError.swift
+      - path: Greywatch/TrustedRoots.swift
+      - path: Greywatch/CAEnvPlan.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GREYWATCH_BUNDLE_PREFIX).tests

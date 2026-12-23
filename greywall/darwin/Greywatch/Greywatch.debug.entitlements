@@ -2,13 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Debug-only variant of GreywatchEE.entitlements. Uses the app-extension
+	<!-- Debug-only variant of Greywatch.entitlements. Uses the app-extension
 	     networkextension value (app-proxy-provider) instead of the
 	     -systemextension one, because Apple Development provisioning profiles
 	     only grant app-proxy-provider. With `systemextensionsctl developer on`
 	     macOS still loads the .systemextension bundle signed this way, so `just
 	     run` can build with an Apple Development cert (no Developer ID needed).
-	     Release ships GreywatchEE.entitlements (-systemextension). -->
+	     Release ships Greywatch.entitlements (-systemextension). -->
 	<key>com.apple.developer.networking.networkextension</key>
 	<array>
 		<string>app-proxy-provider</string>

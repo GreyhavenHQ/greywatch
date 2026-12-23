@@ -86,5 +86,5 @@ func certVarsIn(b []byte) (has, shown bool) {
 // ourBundle: the paths RuntimeCAEnv.swift writes (sessionBundlePath and, for
 // shells that sourced an earlier ca-env.sh, bundlePath).
 func ourBundle(p string) bool {
-	return strings.HasSuffix(p, "/.greywatch/ca-bundle.pem") || strings.HasSuffix(p, "/group.co.greywatch/ee/ca-bundle.pem")
+	return strings.HasSuffix(p, "/.greywatch/ca-bundle.pem") || strings.HasSuffix(p, "/group.co.greywatch/data/ca-bundle.pem")
 }

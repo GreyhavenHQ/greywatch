@@ -16,7 +16,7 @@ func runCaSetTrust() -> Never {
         print("ca-set-trust: no app-group container")
         exit(1)
     }
-    let stateDir = container.appendingPathComponent("ee", isDirectory: true).path
+    let stateDir = container.appendingPathComponent("data", isDirectory: true).path
 
     // Mint/load the CA (writes the public cert into the shared container).
     guard MitmCA.ensure(stateDir: stateDir) != nil else {
@@ -67,6 +67,6 @@ func runCaCheck() -> Never {
         .containerURL(forSecurityApplicationGroupIdentifier: AppIdentifiers.appGroup) else {
         exit(2)
     }
-    let stateDir = container.appendingPathComponent("ee", isDirectory: true).path
+    let stateDir = container.appendingPathComponent("data", isDirectory: true).path
     exit(MitmTrust.isInstalled(stateDir: stateDir) ? 0 : 2)
 }

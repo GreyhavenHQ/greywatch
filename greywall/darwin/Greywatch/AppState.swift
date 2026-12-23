@@ -19,6 +19,6 @@ enum AppState {
     /// The state folder in the container (the MITM CA, the local store's
     /// folder). nil if the app-group container is unavailable.
     static var stateDir: String? {
-        groupContainer?.appendingPathComponent("ee", isDirectory: true).path
+        groupContainer?.appendingPathComponent("data", isDirectory: true).path
     }
 }

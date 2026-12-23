@@ -29,10 +29,10 @@ apt-get install -y --no-install-recommends /packages/*.deb
 /usr/bin/greywatchctl --help
 printf 'file of an earlier package' > /etc/greywatch/enroll.json
 printf 'administrator data' > /etc/greywatch/keep-me
-apt-get remove -y greywatch-ee
+apt-get remove -y greywatch-server
 test -f /var/lib/greywatch/.package-removed
 apt-get install -y --no-install-recommends /packages/*.deb
-apt-get purge -y greywatch-ee
+apt-get purge -y greywatch-server
 test ! -e /var/lib/greywatch
 test ! -e /etc/greywatch/enroll.json
 test -f /etc/greywatch/keep-me
@@ -44,7 +44,7 @@ TEST
 fi
 for version in 0.0.1 0.0.2; do
     VERSION=$version ARCHES=$arch linux/packaging/build.sh
-    cp linux/out/greywatch-ee*_${version}_${arch}.deb "$scratch/"
+    cp linux/out/greywatch-server*_${version}_${arch}.deb "$scratch/"
 done
 cat > "$scratch/Dockerfile" <<'DOCKER'
 FROM ubuntu@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
@@ -61,7 +61,7 @@ printf preserved > /var/lib/greywatch/package-test
 apt-get install -y --no-install-recommends /packages/*_0.0.2_*.deb
 /usr/bin/greywatchd --version | grep '0.0.2'
 test "$(cat /var/lib/greywatch/package-test)" = preserved
-apt-get purge -y greywatch-ee
+apt-get purge -y greywatch-server
 test ! -e /var/lib/greywatch
 test ! -e /usr/bin/greywatchd
 TEST

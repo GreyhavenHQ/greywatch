@@ -56,7 +56,7 @@ func draw(_ s: String, font: NSFont, color: NSColor, centerY: CGFloat) {
     str.draw(in: CGRect(x: 0, y: centerY - size.height / 2, width: fw, height: size.height))
 }
 
-draw("Install GreywatchEE",
+draw("Install Greywatch",
      font: .systemFont(ofSize: 26, weight: .semibold),
      color: NSColor(calibratedWhite: 0.97, alpha: 1),
      centerY: fh - 56)

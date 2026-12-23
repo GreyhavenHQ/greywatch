@@ -297,7 +297,7 @@ func TestSessionNotLeakedOnCloseDuringSniff(t *testing.T) {
 // passed validation; the identity of a failed signature still names a team.
 func TestVerifiedTag(t *testing.T) {
 	tag := func() *endpointwire.LocalTag {
-		return profile.Tag("default", engine.Identity{Path: "/Applications/Greywatch.app/Contents/MacOS/GreywatchEE", SigningID: "co.greywatch.app", TeamID: "ABCDE12345"})
+		return profile.Tag("default", engine.Identity{Path: "/Applications/Greywatch.app/Contents/MacOS/Greywatch", SigningID: "co.greywatch.app", TeamID: "ABCDE12345"})
 	}
 	if got := verifiedTag(tag(), true); got.TeamID != "ABCDE12345" {
 		t.Fatalf("verified: TeamID %q", got.TeamID)

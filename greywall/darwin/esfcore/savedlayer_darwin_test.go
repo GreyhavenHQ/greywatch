@@ -53,7 +53,7 @@ func TestRestoreLayer(t *testing.T) {
 	t.Cleanup(func() { layerStoreDir = old; localLayers.Set(4711, nil) })
 
 	push, err := json.Marshal(profile.Push{
-		UID: 4711, Home: "/Users/u", LayerDir: "/Users/u/Library/Group Containers/group.co.greywatch/ee",
+		UID: 4711, Home: "/Users/u", LayerDir: "/Users/u/Library/Group Containers/group.co.greywatch/data",
 		HostApp: []engine.MatchRule{{TeamID: "T", SigningID: "co.greywatch.app"}},
 	})
 	if err != nil {
@@ -72,7 +72,7 @@ func TestRestoreLayer(t *testing.T) {
 	}
 	found := false
 	for _, p := range l.AllFsBlockPrefixes() {
-		if strings.HasPrefix("/Users/u/Library/Group Containers/group.co.greywatch/ee/local-layer.json", p) {
+		if strings.HasPrefix("/Users/u/Library/Group Containers/group.co.greywatch/data/local-layer.json", p) {
 			found = true
 		}
 	}

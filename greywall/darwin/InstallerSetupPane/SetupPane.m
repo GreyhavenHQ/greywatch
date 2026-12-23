@@ -12,7 +12,7 @@
 // Objective-C because InstallerPlugins is `requires !swift`.
 
 static NSString *const kAppPath = @"/Applications/Greywatch.app";
-static NSString *const kAppExec = @"/Applications/Greywatch.app/Contents/MacOS/GreywatchEE";
+static NSString *const kAppExec = @"/Applications/Greywatch.app/Contents/MacOS/Greywatch";
 static NSString *const kTeamID = @"J3637Z43TR";
 static NSString *const kNEBundleID = @"co.greywatch.app.ne";
 static NSString *const kESFBundleID = @"co.greywatch.app.esf";

@@ -1,6 +1,6 @@
 // Package engine is an importable, management-plane-free facade over the
 // GreyProxy proxy core, for embedding the proxy in-process (e.g. inside the
-// Greywatch EE macOS network-extension c-archive) rather than running it as a
+// Greywatch macOS network-extension c-archive) rather than running it as a
 // separate listener/daemon.
 //
 // It deliberately links NONE of the CLI/server machinery (gin, pgx, prometheus,
@@ -147,7 +147,7 @@ type Config struct {
 }
 
 // MITMCaptureConfig mirrors mitm.CaptureConfig at the engine facade so callers
-// (e.g. the Greywatch EE core) configure payload capture without importing the
+// (e.g. the Greywatch core) configure payload capture without importing the
 // internal mitm package. See mitm.CaptureConfig for field semantics and
 // defaults.
 type MITMCaptureConfig struct {

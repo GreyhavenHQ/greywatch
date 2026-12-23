@@ -16,7 +16,7 @@ import (
 // on every live change, and a reload does not wait for the one before. A
 // slow scan then piled up requests: each held its maps and its day files
 // (and their SQLite page caches) until it finished, also after its client
-// had gone. GreywatchEE reached 81 GB with 127 such requests (2026-12-07).
+// had gone. Greywatch reached 81 GB with 127 such requests (2026-12-07).
 //
 // heavyGroup bounds that work:
 //   - identical requests in flight (same method, URL and caller kind) share

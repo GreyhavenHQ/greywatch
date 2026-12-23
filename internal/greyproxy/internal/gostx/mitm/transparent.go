@@ -1,7 +1,7 @@
 // Package mitm is a thin, management-plane-free seam over greyproxy's TLS
 // interception core (the sniffing.Sniffer engine). It exists so that callers
 // outside internal/gostx — notably the module-root engine facade embedded in
-// Greywatch EE — can drive transparent MITM without importing the double-internal
+// Greywatch — can drive transparent MITM without importing the double-internal
 // sniffing package directly, and without reimplementing the proxy engine.
 //
 // It deliberately exposes only its own plain types (Config, Transaction), so

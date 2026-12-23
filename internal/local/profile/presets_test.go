@@ -598,9 +598,9 @@ func TestGlobEscapes(t *testing.T) {
 // program but the host app; they are first in the all-programs chain and
 // select the folder.
 func TestBuiltinLayerRule(t *testing.T) {
-	dir := home + "/Library/Group Containers/group.co.greywatch/ee"
-	host := []engine.MatchRule{{TeamID: "ABCDE12345", SigningID: "co.greywatch.ee"}}
-	hostID := engine.Identity{Path: "/Applications/GreywatchEE.app/Contents/MacOS/GreywatchEE", TeamID: "ABCDE12345", SigningID: "co.greywatch.ee"}
+	dir := home + "/Library/Group Containers/group.co.greywatch/data"
+	host := []engine.MatchRule{{TeamID: "ABCDE12345", SigningID: "co.greywatch.app"}}
+	hostID := engine.Identity{Path: "/Applications/Greywatch.app/Contents/MacOS/Greywatch", TeamID: "ABCDE12345", SigningID: "co.greywatch.app"}
 	compile := func(src string) *Layer {
 		t.Helper()
 		f, err := Parse([]byte(src))
@@ -629,7 +629,7 @@ func TestBuiltinLayerRule(t *testing.T) {
 			t.Errorf("cat %s the container: %+v", op, d)
 		}
 		if d := l.FsOpFor(DefaultID, catBin, dir, op, ""); !d.Block || d.RuleIndex != 0 {
-			t.Errorf("cat %s the ee folder: %+v", op, d)
+			t.Errorf("cat %s the data folder: %+v", op, d)
 		}
 		if d := l.FsOpFor(DefaultID, hostID, container, op, ""); d.Block {
 			t.Errorf("host app %s the container: %+v", op, d)
@@ -736,7 +736,7 @@ func TestBuiltinLayerRule(t *testing.T) {
 		t.Errorf("exactGlob: %s", g)
 	}
 	// The push carries the folder and the host app.
-	push := `{"uid":501,"home":"` + home + `","layer_dir":"` + dir + `","host_app":[{"team_id":"ABCDE12345","signing_id":"co.greywatch.ee"}],"file":` + src + `}`
+	push := `{"uid":501,"home":"` + home + `","layer_dir":"` + dir + `","host_app":[{"team_id":"ABCDE12345","signing_id":"co.greywatch.app"}],"file":` + src + `}`
 	if _, l, err := ParsePush([]byte(push)); err != nil || !l.AllFsEnforcing() {
 		t.Fatalf("push: %v", err)
 	}

@@ -1,12 +1,11 @@
 # Load ASC_* signing credentials (and any other vars) from .env if present.
 set dotenv-load := true
 
-project := "GreywatchEE.xcodeproj"
-scheme := "GreywatchEE"
+project := "Greywatch.xcodeproj"
+scheme := "Greywatch"
 # One macOS app: the installed bundle is Greywatch.app
-# (the host, with the desktop app in Contents/Helpers). The Xcode product
-# keeps the name {{scheme}}.app; the bundle gets its name where it is copied
-# (the folder name is not part of the code signature).
+# (the host, with the desktop app in Contents/Helpers), and the Xcode product
+# {{scheme}}.app has the same name.
 bundle := "Greywatch.app"
 # The desktop app (app/, Tauri) that `dist` puts into the host.
 desktop_release := justfile_directory() / "../../app/src-tauri/target/release/bundle/macos/Greywatch.app"
@@ -33,7 +32,7 @@ dev_build_version := `echo "$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | g
 release_build_version := `n="$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | grep -oE '[0-9]+' | head -1)"; echo "$n${GITHUB_RUN_NUMBER:+.$GITHUB_RUN_NUMBER}"`
 # The version from the git tags (scripts/version.sh): X.Y.Z for the bundle
 # and pkg version fields (numbers only), the full one (with +main.<run> or
-# +dev, the commit) for the Greywatch EE menu (Info.plist GreywatchVersion).
+# +dev, the commit) for the Greywatch menu (Info.plist GreywatchVersion).
 version_numeric := `../../scripts/version.sh --numeric`
 version_full := `../../scripts/version.sh`
 version_settings := "MARKETING_VERSION=" + version_numeric + " GREYWATCH_VERSION=" + version_full
@@ -85,7 +84,7 @@ test: test-swift
 
 # Swift unit tests (ProxyIPC codec). Standalone logic-test bundle, no app host.
 test-swift: gen
-    xcodebuild test -project {{project}} -scheme GreywatchEETests \
+    xcodebuild test -project {{project}} -scheme GreywatchTests \
         -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO {{swift_conditions}} -quiet
 
 # Regenerate the Xcode project from the project spec
@@ -343,14 +342,13 @@ bump:
 # System-extension activation is most reliable from /Applications. Requires
 # `systemextensionsctl developer on` for this un-notarized Apple Development
 # build (developer mode is what lets the app-proxy-provider entitlement load).
-# Installs as /Applications/{{bundle}} and removes the bundles from before the
-# one app: GreywatchEE.app and the desktop app that had the
-# path Greywatch.app. With DESKTOP_APP (see `build`) the desktop app is inside;
+# Installs as /Applications/{{bundle}}, in place of a bundle that is there.
+# With DESKTOP_APP (see `build`) the desktop app is inside;
 # `run-local` builds it too.
 run: build
     -killall {{scheme}} 2>/dev/null
     -pkill -x greywatch-app 2>/dev/null
-    rm -rf /Applications/{{scheme}}.app /Applications/{{bundle}}
+    rm -rf /Applications/{{bundle}}
     cp -R {{products}}/{{scheme}}.app /Applications/{{bundle}}
     # Let the old instance's proxy teardown settle before relaunching, else the
     # new startVPNTunnel races the old stopVPNTunnel on the shared config.

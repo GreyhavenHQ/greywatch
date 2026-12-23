@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command greywatchd is the Greywatch EE endpoint daemon for Linux: one root
+// Command greywatchd is the Greywatch endpoint daemon for Linux: one root
 // process that transparently proxies the host's TCP traffic with per-process
 // attribution, intercepts the TLS of the apps that a profile captures
 // (with a locally minted CA), monitors the file access of the processes that

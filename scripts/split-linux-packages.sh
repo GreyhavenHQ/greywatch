@@ -12,7 +12,7 @@
 #
 # A desktop folder holds only the combined package (greywatch: the service
 # and the desktop app), so a user cannot double-click the wrong file. A
-# server folder holds only greywatch-ee (the service, no desktop libraries)
+# server folder holds only greywatch-server (the service, no desktop libraries)
 # and install.sh. Each has its own SHA256SUMS and a README.txt.
 #
 # Usage: split-linux-packages.sh OUT_DIR DIST_DIR
@@ -39,7 +39,7 @@ for target in "ubuntu-debian deb amd64 Ubuntu/Debian" "ubuntu-debian deb arm64 U
     set -- $target
     name=$1 fmt=$2 arch=$3 system=$4
     combined=$(one "$out/greywatch_*_$arch.$fmt")
-    daemon=$(one "$out/greywatch-ee_*_$arch.$fmt")
+    daemon=$(one "$out/greywatch-server_*_$arch.$fmt")
     case $arch in amd64) cpu="Intel/AMD (x86_64)" ;; *) cpu="ARM (aarch64)" ;; esac
     case $fmt in deb) store="App Center" pm="sudo apt install" ;; *) store="GNOME Software or Discover" pm="sudo dnf install" ;; esac
 
@@ -75,7 +75,7 @@ for target in "ubuntu-debian deb amd64 Ubuntu/Debian" "ubuntu-debian deb arm64 U
         echo "  $pm ./$(basename "$daemon")"
         echo
         echo "Do not install it on a computer that has the desktop package (greywatch)."
-        # apt removes greywatch (it conflicts with greywatch-ee); dnf installs
+        # apt removes greywatch (it conflicts with greywatch-server); dnf installs
         # both side by side (same files, same content).
         [ "$fmt" = rpm ] || echo "apt removes the desktop package and its app to install it."
         echo "For a desktop, use the download greywatch-$name-$arch."

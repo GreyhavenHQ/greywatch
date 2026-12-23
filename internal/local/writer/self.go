@@ -16,7 +16,7 @@ import (
 // A program is ours only by where it is installed, which only an
 // administrator (root on Linux) can write, and on macOS by its verified
 // code-signing team. Before, the check matched the file name (greywatch,
-// greywatch-ai, greywatch-app, greywatchee) or the bare signing id, so any
+// greywatch-ai, greywatch-app) or the bare signing id, so any
 // process could hide all its network, file, HTTP and process rows from the
 // local record by its name, for example an agent that copies its
 // interpreter to ~/.cache/x/greywatch, or an ad-hoc signature with
@@ -37,7 +37,7 @@ import (
 // macOS layout is one app that holds the host and the desktop app.
 var selfPaths = map[string]map[string]bool{
 	"darwin": {
-		"/Applications/Greywatch.app/Contents/MacOS/GreywatchEE":                                    true, // the host app
+		"/Applications/Greywatch.app/Contents/MacOS/Greywatch":                                      true, // the host app
 		"/Applications/Greywatch.app/Contents/Helpers/GreywatchUI.app/Contents/MacOS/greywatch-app": true, // the desktop app
 		"/Applications/Greywatch.app/Contents/Helpers/GreywatchUI.app/Contents/MacOS/greywatch-ai":  true, // the AI helper
 	},

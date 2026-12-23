@@ -1,4 +1,4 @@
-// Command mkprofiles creates the provisioning profiles Greywatch EE needs for
+// Command mkprofiles creates the provisioning profiles Greywatch needs for
 // signing, via the App Store Connect API. It ensures both bundle IDs exist with
 // the Network Extensions capability, then (re)creates and installs two profiles
 // per bundle id:
@@ -71,9 +71,9 @@ var targets = []struct {
 	developerID string // MAC_APP_DIRECT profile (Release / `just dist`)
 	development string // MAC_APP_DEVELOPMENT profile (Debug / `just run`)
 }{
-	{bundlePrefix + ".app", "Greywatch EE", "greywatch-app-developerid", "greywatch-app-development"},
-	{bundlePrefix + ".app.ne", "Greywatch EE Proxy Extension", "greywatch-ne-developerid", "greywatch-ne-development"},
-	{bundlePrefix + ".app.esf", "Greywatch EE Filesystem Extension", "greywatch-esf-developerid", "greywatch-esf-development"},
+	{bundlePrefix + ".app", "Greywatch", "greywatch-app-developerid", "greywatch-app-development"},
+	{bundlePrefix + ".app.ne", "Greywatch Proxy Extension", "greywatch-ne-developerid", "greywatch-ne-development"},
+	{bundlePrefix + ".app.esf", "Greywatch Filesystem Extension", "greywatch-esf-developerid", "greywatch-esf-development"},
 	// The desktop app (app/, Tauri). It needs the app group
 	// only (the local API socket is in its container): the Developer ID
 	// profile is embedded by `just desktop-dist`. Dev builds (`just run` in

@@ -87,7 +87,7 @@ func TestRestoreMissingLayers(t *testing.T) {
 	})
 	for _, uid := range []uint32{4711, 4712} {
 		push, err := json.Marshal(profile.Push{
-			UID: uid, Home: "/Users/u", LayerDir: "/Users/u/Library/Group Containers/group.co.greywatch/ee",
+			UID: uid, Home: "/Users/u", LayerDir: "/Users/u/Library/Group Containers/group.co.greywatch/data",
 			HostApp: []engine.MatchRule{{TeamID: "T", SigningID: "co.greywatch.app"}},
 		})
 		if err != nil {

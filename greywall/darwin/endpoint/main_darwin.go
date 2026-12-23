@@ -1,5 +1,5 @@
 // Command libgreywatchendpoint is the host app's Go library, built as a
-// c-archive and linked into GreywatchEE.app. The two system extensions run as
+// c-archive and linked into Greywatch.app. The two system extensions run as
 // root and cannot write the user's files, so they hand what they capture to
 // the host app, and this library stores it: the local store and its writer
 // (local_darwin.go), the ingest of the drained frames, and the local API the

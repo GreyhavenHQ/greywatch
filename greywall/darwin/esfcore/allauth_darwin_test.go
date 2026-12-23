@@ -201,8 +201,8 @@ func TestAllSelection(t *testing.T) {
 	// A prefix that is not a folder: its folder is the one
 	// that holds the names it starts; a folder prefix with a slash is its
 	// own folder.
-	_, lit = allSelection([]string{"/private/etc/cron", "/Users/dev/Library/Group Containers/g/ee/", "/Users/dev/.ssh"})
-	if !reflect.DeepEqual(lit, []string{"/Users/dev", "/Users/dev/Library/Group Containers/g/ee", "/private/etc"}) {
+	_, lit = allSelection([]string{"/private/etc/cron", "/Users/dev/Library/Group Containers/g/data/", "/Users/dev/.ssh"})
+	if !reflect.DeepEqual(lit, []string{"/Users/dev", "/Users/dev/Library/Group Containers/g/data", "/private/etc"}) {
 		t.Fatalf("string prefix literals %v", lit)
 	}
 	_, lit = allSelection([]string{"/a", "/a/b/c"})
@@ -417,16 +417,16 @@ func TestUnownedTrackedReportsAsDefault(t *testing.T) {
 // another program put at its path.
 func TestHostAppExempt(t *testing.T) {
 	reset(t)
-	const host = "/Applications/GreywatchEE.app/Contents/MacOS/GreywatchEE"
-	noteHostApp(hostApp{path: host, teamID: "T", signingID: "co.greywatch.ee"})
+	const host = "/Applications/Greywatch.app/Contents/MacOS/Greywatch"
+	noteHostApp(hostApp{path: host, teamID: "T", signingID: "co.greywatch.app"})
 	t.Cleanup(func() { hostApps.Store(nil) })
-	dir := testHome + "/Library/Group Containers/group.co.greywatch/ee"
+	dir := testHome + "/Library/Group Containers/group.co.greywatch/data"
 	useLayerJSON(t, `{"version":1,"profiles":[{"id":"gw","rules":[{"path":"`+host+`"}],"fs_enforcement_mode":"enforce",
-		"fs_rules":[{"action":"deny","paths":["~/Library/Group Containers/group.co.greywatch/ee"],"ops":["write","create","delete","rename","setattr"]}]}],
+		"fs_rules":[{"action":"deny","paths":["~/Library/Group Containers/group.co.greywatch/data"],"ops":["write","create","delete","rename","setattr"]}]}],
 		"all_programs":{"fs_enforcement_mode":"enforce","fs_rules":[
-		{"action":"deny","paths":["~/Library/Group Containers/group.co.greywatch/ee"],"ops":["write","create","delete","rename","setattr"]}]}}`)
+		{"action":"deny","paths":["~/Library/Group Containers/group.co.greywatch/data"],"ops":["write","create","delete","rename","setattr"]}]}}`)
 	updateAuthClient()
-	hostID := engine.Identity{Path: host, TeamID: "T", SigningID: "co.greywatch.ee"}
+	hostID := engine.Identity{Path: host, TeamID: "T", SigningID: "co.greywatch.app"}
 	fake := engine.Identity{Path: host + "X"}
 	const fwrite = 0x2
 	layer := dir + "/local-layer.json"
@@ -441,8 +441,8 @@ func TestHostAppExempt(t *testing.T) {
 	}
 	for _, other := range []engine.Identity{
 		{Path: host}, // ad hoc: no team
-		{Path: host, TeamID: "OTHER", SigningID: "co.greywatch.ee"}, // another team
-		{Path: host, TeamID: "T", SigningID: "com.example.agent"},   // our team, another program
+		{Path: host, TeamID: "OTHER", SigningID: "co.greywatch.app"}, // another team
+		{Path: host, TeamID: "T", SigningID: "com.example.agent"},    // our team, another program
 	} {
 		if got := allAuthFs(803, 3, testUID, other, "rename", dir+"/.tmp-1", layer, 1002); got != 0 {
 			t.Fatalf("a program at the host's path was exempt: %+v", other)
@@ -512,7 +512,7 @@ func TestNoteHostApp(t *testing.T) {
 func TestHostAppPushExceptAndContainer(t *testing.T) {
 	reset(t)
 	t.Cleanup(func() { localLayers.Set(testUID, nil); updateAuthClient() })
-	dir := testHome + "/Library/Group Containers/group.co.greywatch/ee"
+	dir := testHome + "/Library/Group Containers/group.co.greywatch/data"
 	push := `{"uid":` + strconv.Itoa(int(testUID)) + `,"home":"` + testHome + `","layer_dir":"` + dir + `",
 		"host_app":[{"team_id":"J3637Z43TR","signing_id":"co.greywatch.app"}],
 		"file":{"version":1,"all_programs":{"fs_enforcement_mode":"enforce",
@@ -520,7 +520,7 @@ func TestHostAppPushExceptAndContainer(t *testing.T) {
 	if _, err := localLayers.Apply([]byte(push)); err != nil {
 		t.Fatal(err)
 	}
-	host := engine.Identity{Path: "/Applications/GreywatchEE.app/Contents/MacOS/GreywatchEE", TeamID: "J3637Z43TR", SigningID: "co.greywatch.app"}
+	host := engine.Identity{Path: "/Applications/Greywatch.app/Contents/MacOS/Greywatch", TeamID: "J3637Z43TR", SigningID: "co.greywatch.app"}
 	other := engine.Identity{Path: host.Path, TeamID: "J3637Z43TR", SigningID: "co.greywatch.helper"}
 	layer := dir + "/local-layer.json"
 	if got := allAuthFs(810, 3, testUID, host, "rename", dir+"/.tmp-1", layer, 1000); got != 1 {

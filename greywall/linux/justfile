@@ -1,8 +1,8 @@
-# Linux EE endpoint: build, test, package. Run from greywall/linux.
+# Linux endpoint: build, test, package. Run from greywall/linux.
 root := justfile_directory() / ".."
 out := justfile_directory() / "out"
 version := env_var_or_default("VERSION", "0.0.1")
-image := "greywatch-ee-test"
+image := "greywatch-test"
 ldflags := "-s -w -X main.version=" + version
 # Go build tags.
 tags := ""
