@@ -22,6 +22,8 @@ name: Release
 #                                   App Store Connect API key (PEM or base64)
 # Keep these as environment secrets, not repository secrets: a job without the
 # environment, and a pull request, cannot read them.
+# The .p12 must hold one certificate of each type: xcodebuild selects the
+# Application identity by the name "Developer ID Application" only.
 
 on:
   push:
@@ -32,7 +34,9 @@ permissions:
   contents: read
 
 # One release at a time: two macOS builds would each delete and make the
-# provisioning profiles of the other. Never cancel one.
+# provisioning profiles of the other. Never cancel one that runs. GitHub keeps
+# only one waiting run in a group: a third tag during a build cancels the
+# second. Start the cancelled one again (Run workflow, from its tag).
 concurrency:
   group: release
   cancel-in-progress: false
@@ -308,6 +312,9 @@ jobs:
           same "the app's version" "$(plist "$app" CFBundleShortVersionString)"
           same "the version the app shows" "$(plist "$app" GreywatchVersion)"
           same "the desktop app's version" "$(plist "$app/Contents/Helpers/GreywatchUI.app" CFBundleShortVersionString)"
+          # Prints "greywatch-ai <version>".
+          helper="$("$app/Contents/Helpers/GreywatchUI.app/Contents/MacOS/greywatch-ai" version)"
+          same "the greywatch-ai helper's version" "${helper#greywatch-ai }"
           pkgutil --check-signature "$pkg"
           xcrun stapler validate "$pkg"
           spctl -a -vv -t install "$pkg"
