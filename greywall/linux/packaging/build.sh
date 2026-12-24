@@ -63,6 +63,12 @@ for GOARCH in ${ARCHES:-amd64 arm64}; do
         go build -C .. -trimpath -ldflags "-s -w -X main.version=$VERSION" \
             -o "$PWD/linux/out/greywatch-ai-$GOARCH" ./internal/local/ai/cmd/greywatch-ai
         packages="$packages greywatch"
+        # The newest glibc symbol version that the desktop binary needs: the
+        # package must not install on a system with an older glibc.
+        GLIBC_MIN=$(readelf -V "linux/out/greywatch-app-$GOARCH" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sort -uV | tail -n 1)
+        GLIBC_MIN=${GLIBC_MIN#GLIBC_}
+        [ -n "$GLIBC_MIN" ] || { echo "build.sh: no glibc version in linux/out/greywatch-app-$GOARCH" >&2; exit 1; }
+        export GLIBC_MIN
     fi
     for package in $packages; do
         case $package in

@@ -21,6 +21,8 @@ license: Apache-2.0
 overrides:
   deb:
     depends:
+      # GLIBC_MIN: build.sh reads it from the desktop binary.
+      - "libc6 (>= ${GLIBC_MIN})"
       - nftables
       - ca-certificates
       - systemd
@@ -35,7 +37,7 @@ overrides:
     conflicts: [greywatch-server]
     replaces: [greywatch-server]
   rpm:
-    depends: [nftables, ca-certificates, systemd, shadow-utils, webkit2gtk4.1, gtk3]
+    depends: ["glibc >= ${GLIBC_MIN}", nftables, ca-certificates, systemd, shadow-utils, webkit2gtk4.1, gtk3]
     # libayatana-appindicator-gtk3: the tray; weak (RHEL has it in EPEL
     # only); without it the app runs without a tray.
     recommends: [nss-tools, polkit, libayatana-appindicator-gtk3]

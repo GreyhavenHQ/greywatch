@@ -26,10 +26,11 @@ app_group := "group." + bundle_prefix
 # nesessionmanager with no registration for the new copy ("Found 0
 # registrations for co.greywatch.app.ne"), and the proxy then never starts.
 dev_build_version := `echo "$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | grep -oE '[0-9]+' | head -1).$(date +%s)"`
-# Release builds (`dist`) in CI get "<CURRENT_PROJECT_VERSION>.<run number>",
-# so each release replaces the extensions of the one before (same reason);
-# a local `dist` keeps the plain project version.
-release_build_version := `n="$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | grep -oE '[0-9]+' | head -1)"; echo "$n${GITHUB_RUN_NUMBER:+.$GITHUB_RUN_NUMBER}"`
+# Release builds (`dist`) in CI get
+# "<CURRENT_PROJECT_VERSION>.<run number>.<run attempt>", so each release, and
+# each new attempt of a run, replaces the extensions of the one before (same
+# reason); a local `dist` keeps the plain project version.
+release_build_version := `n="$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | grep -oE '[0-9]+' | head -1)"; echo "$n${GITHUB_RUN_NUMBER:+.$GITHUB_RUN_NUMBER.${GITHUB_RUN_ATTEMPT:-1}}"`
 # The version from the git tags (scripts/version.sh): X.Y.Z for the bundle
 # and pkg version fields (numbers only), the full one (with +main.<run> or
 # +dev, the commit) for the Greywatch menu (Info.plist GreywatchVersion).

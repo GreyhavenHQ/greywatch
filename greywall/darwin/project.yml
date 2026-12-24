@@ -29,9 +29,11 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     # The justfile sets MARKETING_VERSION and GREYWATCH_VERSION from the git
     # tags (scripts/version.sh); these values are only for a build from Xcode.
-    MARKETING_VERSION: "0.2"
+    MARKETING_VERSION: "0.5"
     GREYWATCH_VERSION: $(MARKETING_VERSION)
-    CURRENT_PROJECT_VERSION: "17"
+    # Never lower it: macOS replaces a system extension only with a higher
+    # build number, and 17.x and 18.x builds are installed on some Macs.
+    CURRENT_PROJECT_VERSION: "19"
     # The Debug "debug dylib" launcher breaks system-extension activation
     # (checks resolve against the wrong image); build a normal executable.
     ENABLE_DEBUG_DYLIB: NO
