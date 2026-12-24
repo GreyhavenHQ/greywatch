@@ -9,9 +9,9 @@ scratch=$(mktemp -d)
 server=
 cleanup() { [[ -z $server ]] || kill "$server" 2>/dev/null || true; rm -rf "$scratch"; }
 trap cleanup EXIT
-mkdir "$scratch/linux-v0.0.3"
+mkdir "$scratch/v0.0.3"
 name=greywatch-server_0.0.3_$arch.$format
-cp "$repo/linux/out/$name" "$scratch/linux-v0.0.3/$name"
+cp "$repo/linux/out/$name" "$scratch/v0.0.3/$name"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' \
     -addext 'subjectAltName=IP:127.0.0.1' -keyout "$scratch/key.pem" -out "$scratch/cert.pem" >/dev/null 2>&1
 python3 - "$scratch" <<'PY' &
@@ -28,11 +28,11 @@ for _ in $(seq 1 50); do
     sleep .1
 done
 # A corrupted release must be rejected before the package manager runs.
-printf '%064d  %s\n' 0 "$name" > "$scratch/linux-v0.0.3/SHA256SUMS"
+printf '%064d  %s\n' 0 "$name" > "$scratch/v0.0.3/SHA256SUMS"
 if "$repo/linux/install.sh" --version 0.0.3 --base-url https://127.0.0.1:9444; then
     echo 'Installer accepted an invalid checksum' >&2; exit 1
 fi
-(cd "$scratch/linux-v0.0.3" && sha256sum "$name" > SHA256SUMS)
+(cd "$scratch/v0.0.3" && sha256sum "$name" > SHA256SUMS)
 "$repo/linux/install.sh" --version 0.0.3 --base-url https://127.0.0.1:9444
 if [[ $format == deb ]]; then apt-get purge -y greywatch-server; else dnf remove -y greywatch-server; fi
 printf 'DOWNLOAD INSTALLER OK\n'

@@ -108,11 +108,13 @@ func TestReadScriptLong(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatalf("spawn with a %d-byte argument: %v", n, err)
 		}
+		// Until the exec: before it, the child still has the argv of the test.
 		var argv []string
-		for i := 0; i < 100 && len(argv) < 2; i++ {
-			if argv = readArgv(cmd.Process.Pid); len(argv) < 2 {
-				time.Sleep(10 * time.Millisecond)
+		for i := 0; i < 500; i++ {
+			if argv = readArgv(cmd.Process.Pid); len(argv) >= 2 && argv[1] == arg {
+				break
 			}
+			time.Sleep(10 * time.Millisecond)
 		}
 		got := readScript(cmd.Process.Pid)
 		_ = cmd.Process.Kill()

@@ -7,9 +7,9 @@ name: Release
 # To release: push a tag vX.Y.Z on a commit of main that passed CI. The ruleset
 # "release tags" lets only repository admins make such a tag.
 #
-# To build a tag again: Actions > Release > Run workflow, and select the tag
-# (not a branch) in "Use workflow from". Do not use "Re-run jobs": the macOS
-# build number ends with the run number, and a new build needs a new number.
+# To build a tag again: Actions > Release > the run of the tag > Re-run all
+# jobs. The macOS build number ends with the run attempt, so the new build has
+# a higher number.
 #
 # The workflow file of the tagged commit is the one that runs.
 #
@@ -28,7 +28,6 @@ name: Release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,7 +35,7 @@ permissions:
 # One release at a time: two macOS builds would each delete and make the
 # provisioning profiles of the other. Never cancel one that runs. GitHub keeps
 # only one waiting run in a group: a third tag during a build cancels the
-# second. Start the cancelled one again (Run workflow, from its tag).
+# second. Start the cancelled one again (Re-run all jobs).
 concurrency:
   group: release
   cancel-in-progress: false
@@ -91,7 +90,7 @@ jobs:
         run: |
           n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=main&event=push&status=success" --jq .total_count)"
           [ "$n" -gt 0 ] \
-            || { echo "::error::no successful CI run on main for $SHA: run CI again first, then run this workflow from the tag"; exit 1; }
+            || { echo "::error::no successful CI run on main for $SHA: run CI again on that commit first, then run this job again"; exit 1; }
 
   linux:
     name: Linux packages (deb, rpm)
@@ -295,11 +294,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY: ${{ secrets.ASC_KEY }}
-        run: |
-          # Build number 19.<run>: above the 17.x and 18.x builds from before
-          # this workflow, so that macOS replaces their system extensions.
-          # Never lower it.
-          just --set release_build_version "19.$GITHUB_RUN_NUMBER" pkg-dist
+        run: just pkg-dist
       - name: Check the installer
         working-directory: greywall/darwin
         run: |
@@ -307,8 +302,10 @@ jobs:
           pkg=build/Build/Products/Release/Greywatch-installer.pkg
           plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
           same() { [ "$2" = "$VERSION" ] || { echo "::error::$1 is $2, not $VERSION"; exit 1; }; }
+          # <CURRENT_PROJECT_VERSION of project.yml>.<run>.<attempt>
           build="$(plist "$app" CFBundleVersion)"
-          [ "$build" = "19.$GITHUB_RUN_NUMBER" ] || { echo "::error::the build number is $build"; exit 1; }
+          [[ "$build" =~ ^[0-9]+\.$GITHUB_RUN_NUMBER\.$GITHUB_RUN_ATTEMPT$ ]] || { echo "::error::the build number is $build"; exit 1; }
+          [ "${build%%.*}" -ge 19 ] || { echo "::error::the build number $build is below 19: macOS would not replace the installed system extensions"; exit 1; }
           same "the app's version" "$(plist "$app" CFBundleShortVersionString)"
           same "the version the app shows" "$(plist "$app" GreywatchVersion)"
           same "the desktop app's version" "$(plist "$app/Contents/Helpers/GreywatchUI.app" CFBundleShortVersionString)"

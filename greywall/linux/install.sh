@@ -25,7 +25,7 @@ if [ -z "$package" ]; then
     trap 'rm -rf "$temp_dir"' EXIT HUP INT TERM
     name="greywatch-server_${version}_${arch}.${format}"
     [ -n "$base_url" ] || { echo 'Set --base-url or GREYWATCH_RELEASE_URL to the release download URL.' >&2; exit 2; }
-    release_url="${base_url%/}/linux-v$version"
+    release_url="${base_url%/}/v$version"
     : "${GREYWATCH_RELEASE_PUBLIC_KEY:?Set the independently obtained minisign public key}"
     command -v minisign >/dev/null 2>&1 || { echo 'Install minisign before downloading a release.' >&2; exit 1; }
     header="$temp_dir/download.headers"

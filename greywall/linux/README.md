@@ -76,14 +76,26 @@ and UDP in the connect hooks) that record the owner of a QUIC socket.
 
 ## Install and upgrade
 
-Build packages with `VERSION=0.1.0 just pkg`, or download a Linux release.
-The tag workflow publishes `.deb` and `.rpm` packages for amd64 and arm64,
-`SHA256SUMS`, and `install.sh` on tags named `linux-vVERSION`.
+Build packages with `VERSION=0.1.0 just pkg`, or download a release. The
+release of a tag `vVERSION` has one zip for each system and architecture, for
+example `greywatch-server-ubuntu-debian-amd64-0.1.0.zip`. A server zip holds
+the `greywatch-server` package, `install.sh`, and a `SHA256SUMS` file.
 
 ```sh
+unzip greywatch-server-ubuntu-debian-amd64-0.1.0.zip
+cd greywatch-server-ubuntu-debian-amd64
+sha256sum -c SHA256SUMS
 sudo ./install.sh --package ./greywatch-server_0.1.0_amd64.deb
-# A published release: install minisign and obtain the trusted public key first.
-sudo GREYWATCH_RELEASE_PUBLIC_KEY="$GREYWATCH_RELEASE_PUBLIC_KEY" ./install.sh --version 0.1.0
+```
+
+`install.sh --version` downloads a package by itself, but only from a signed
+release (see "Release trust and image preparation"). The release workflow does
+not sign, so its releases need `--package`.
+
+```sh
+# A signed release: install minisign and obtain the trusted public key first.
+sudo GREYWATCH_RELEASE_PUBLIC_KEY="$GREYWATCH_RELEASE_PUBLIC_KEY" ./install.sh \
+    --version 0.1.0 --base-url https://github.com/GreyhavenHQ/greywatch/releases/download
 ```
 
 For private releases, supply `GREYWATCH_RELEASE_TOKEN` in the installer's environment.
@@ -245,7 +257,7 @@ the release tag, extract the tested build artifact to `greywall/linux/out`, comp
 its manifest with the build output, verify `sha256sum -c SHA256SUMS`, sign the
 manifest with `minisign -Sm greywall/linux/out/SHA256SUMS -s /path/to/release.key`,
 then attach the packages, `SHA256SUMS`, `SHA256SUMS.minisig` and `install.sh` to
-the `linux-vVERSION` release. Do not rebuild between testing and signing.
+the `vVERSION` release. Do not rebuild between testing and signing.
 Base container images are digest-pinned; apt dependencies still come from distro
 repositories, so privileged jobs must run on disposable runners.
 

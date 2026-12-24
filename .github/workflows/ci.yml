@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Not on main: release.yml needs a finished run for the commit it releases.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # All the code is in this repo.
