@@ -6,7 +6,8 @@
 # deb/rpm's /usr/bin) as greywatch-ai.
 #
 #   build-helper.sh [target triple] [version]
-# The triple defaults to rustc's host, the version to tauri.conf.json's.
+# The triple defaults to rustc's host (also when it is ""), the version to
+# tauri.conf.json's. A release must give the version: `just helper` does.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
 triple=${1:-$(rustc -vV | sed -n 's/^host: //p')}

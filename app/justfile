@@ -22,8 +22,9 @@ devapi:
 # Build the greywatch-ai helper as the Tauri sidecar for the
 # host's target, or for `target` (a Rust triple). tauri build/dev and cargo
 # need it first: Tauri ships it next to the app's executable.
+# The helper gets the same version as the app.
 helper target="":
-    scripts/build-helper.sh {{target}}
+    scripts/build-helper.sh "{{target}}" "{{VITE_GREYWATCH_VERSION}}"
 
 # Run the app against the dev API (`just devapi` in another terminal), or
 # against the host when GREYWATCH_API_SOCKET is unset and the host runs.
