@@ -230,8 +230,7 @@ _product PRODUCTS OUT:
     scripts="$work/scripts"; sections="installer/InstallerSections.plist"
     cp -R installer/scripts "$scripts"
 
-    # 1. The app, + the scripts (helper, setup agent, quit on upgrade, removal
-    #    of the two old bundles).
+    # 1. The app, + the scripts (helper, setup agent, quit on upgrade).
     # Without extended attributes: a local build can carry com.apple.macl,
     # which pkgbuild would ship as an AppleDouble "._{{bundle}}".
     ditto --noextattr --noqtn "$app" "$root/{{bundle}}"
