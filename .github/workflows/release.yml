@@ -1,0 +1,369 @@
+name: Release
+
+# Builds the Greywatch packages for macOS and Linux from a tag vX.Y.Z, and puts
+# them on a draft release of that tag. A person tests the files and publishes
+# the release.
+#
+# To release: push a tag vX.Y.Z on a commit of main that passed CI. The ruleset
+# "release tags" lets only repository admins make such a tag.
+#
+# To build a tag again: Actions > Release > Run workflow, and select the tag
+# (not a branch) in "Use workflow from". Do not use "Re-run jobs": the macOS
+# build number ends with the run number, and a new build needs a new number.
+#
+# The workflow file of the tagged commit is the one that runs.
+#
+# Environment "release": limit it to the tags v* (Settings > Environments >
+# Deployment branches and tags). Only the macOS job uses it. Secrets:
+#   APPLE_CERTIFICATE_BUNDLE, APPLE_CERTIFICATE_BUNDLE_PASSWORD
+#                                   base64 .p12 with the Developer ID
+#                                   Application + Installer identities
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY
+#                                   App Store Connect API key (PEM or base64)
+# Keep these as environment secrets, not repository secrets: a job without the
+# environment, and a pull request, cannot read them.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time: two macOS builds would each delete and make the
+# provisioning profiles of the other. Never cancel one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with -e and pipefail
+
+env:
+  TAG: ${{ github.ref_name }}
+  # All the code is in this repo.
+  GOWORK: "off"
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The CI runs of the commit.
+      actions: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      version: ${{ steps.commit.outputs.version }}
+    steps:
+      - name: Tag is vX.Y.Z
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          [ "$REF_TYPE" = tag ] \
+            || { echo "::error::run this workflow from a tag, not from the branch $TAG"; exit 1; }
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] \
+            || { echo "::error::the tag must be vX.Y.Z (numbers only)"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Commit is in main
+        id: commit
+        run: |
+          sha="$(git rev-parse 'HEAD^{commit}')"
+          git merge-base --is-ancestor "$sha" refs/remotes/origin/main \
+            || { echo "::error::$TAG ($sha) is not in main"; exit 1; }
+          echo "$TAG is $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Commit passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=main&event=push&status=success" --jq .total_count)"
+          [ "$n" -gt 0 ] \
+            || { echo "::error::no successful CI run on main for $SHA: run CI again first, then run this workflow from the tag"; exit 1; }
+
+  linux:
+    name: Linux packages (deb, rpm)
+    needs: check
+    # Not ubuntu-latest: a newer Ubuntu raises the glibc that the packages need.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The checked commit.
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Go release in use
+        # A binary carries the standard library of the Go that built it.
+        run: |
+          want="$(sed -n 's/^toolchain //p' go.mod)"
+          got="$(go env GOVERSION)"
+          echo "Go $got (go.mod toolchain: $want)"
+          [ "$got" = "$want" ] || { echo "::error::built with $got, go.mod wants $want"; exit 1; }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.0 # as ci.yml
+          targets: aarch64-unknown-linux-gnu
+      - name: Linux build deps (WebKitGTK 4.1)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
+      - name: Desktop app binary (amd64)
+        # The binary only: build.sh puts it in the desktop package.
+        working-directory: app
+        env:
+          VITE_GREYWATCH_VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          scripts/build-helper.sh x86_64-unknown-linux-gnu "$VERSION"
+          npm run tauri build -- --ci --no-bundle --config "{\"version\":\"$VERSION\"}"
+          mkdir -p ../greywall/linux/out
+          cp src-tauri/target/release/greywatch-app ../greywall/linux/out/greywatch-app-amd64
+          # The runner's disk is small: the arm64 build needs the space.
+          rm -rf src-tauri/target
+      - name: Cross-build deps (arm64 WebKitGTK, aarch64 toolchain)
+        run: app/scripts/cross-deps-linux-arm64.sh
+      - name: Desktop app binary (arm64, cross-built)
+        working-directory: app
+        env:
+          VITE_GREYWATCH_VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          scripts/build-helper.sh aarch64-unknown-linux-gnu "$VERSION"
+          . scripts/cross-env-linux-arm64.sh
+          npm run tauri build -- --ci --no-bundle --target aarch64-unknown-linux-gnu --config "{\"version\":\"$VERSION\"}"
+          bin=src-tauri/target/aarch64-unknown-linux-gnu/release/greywatch-app
+          info="$(file "$bin")"
+          [[ "$info" == *"ARM aarch64"* ]] || { echo "::error::$info"; exit 1; }
+          cp "$bin" ../greywall/linux/out/greywatch-app-arm64
+          rm -rf src-tauri/target
+      - name: Packages (amd64, arm64)
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
+          PATH="$(go env GOPATH)/bin:$PATH" greywall/linux/packaging/build.sh
+      - name: Check the desktop packages
+        run: |
+          for arch in amd64 arm64; do
+            deb="greywall/linux/out/greywatch_${VERSION}_$arch.deb"
+            [ "$(dpkg-deb -f "$deb" Version)" = "$VERSION" ] \
+              || { echo "::error::$deb is not version $VERSION"; exit 1; }
+            files="$(dpkg-deb -c "$deb")"
+            for f in usr/bin/greywatchd usr/bin/greywatch-app usr/bin/greywatch-ai usr/share/applications/greywatch.desktop usr/lib/systemd/system/greywatchd.service; do
+              grep -qE " (\./)?$f\$" <<<"$files" || { echo "::error::$deb has no /$f"; exit 1; }
+            done
+          done
+          # Its dependencies resolve on this Ubuntu (a simulation).
+          sim="$(apt-get -s install "./greywall/linux/out/greywatch_${VERSION}_amd64.deb")"
+          grep -E '^Inst greywatch ' <<<"$sim"
+      - name: One zip per system
+        run: |
+          scripts/split-linux-packages.sh greywall/linux/out dist
+          mkdir rel
+          (cd dist && for d in */; do d="${d%/}"; zip -qr "../rel/$d-$VERSION.zip" "$d"; done)
+          ls -l rel
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux
+          path: rel/
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: macOS installer (signed, notarized)
+    needs: check
+    environment: release
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Secrets are there
+        env:
+          APPLE_CERTIFICATE_BUNDLE: ${{ secrets.APPLE_CERTIFICATE_BUNDLE }}
+          APPLE_CERTIFICATE_BUNDLE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_BUNDLE_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: |
+          bad=0
+          for s in APPLE_CERTIFICATE_BUNDLE APPLE_CERTIFICATE_BUNDLE_PASSWORD ASC_KEY_ID ASC_ISSUER_ID ASC_KEY; do
+            [ -n "${!s}" ] || { echo "::error::secret $s is not set in the environment release"; bad=1; }
+          done
+          exit "$bad"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Go release in use
+        run: |
+          want="$(sed -n 's/^toolchain //p' go.mod)"
+          got="$(go env GOVERSION)"
+          echo "Go $got (go.mod toolchain: $want)"
+          [ "$got" = "$want" ] || { echo "::error::built with $got, go.mod wants $want"; exit 1; }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.0 # as ci.yml
+      - name: Build tools
+        run: |
+          for pkg in just xcodegen; do
+            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
+          xcodebuild -version
+      - name: Desktop app dependencies
+        # Before the signing keychain exists.
+        working-directory: app
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Signing keychain
+        # The identities are in a temporary keychain only, which the step
+        # "Remove the signing keychain" deletes.
+        env:
+          APPLE_CERTIFICATE_BUNDLE: ${{ secrets.APPLE_CERTIFICATE_BUNDLE }}
+          APPLE_CERTIFICATE_BUNDLE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_BUNDLE_PASSWORD }}
+        run: |
+          umask 077
+          keychain="$RUNNER_TEMP/greywatch-release.keychain-db"
+          p12="$RUNNER_TEMP/devid.p12"
+          trap 'rm -f "$p12"' EXIT
+          pass="$(openssl rand -hex 24)"
+          security delete-keychain "$keychain" 2>/dev/null || true
+          security create-keychain -p "$pass" "$keychain"
+          # Now, so that the cleanup finds it if a later line fails.
+          echo "RELEASE_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE_BUNDLE" | base64 -D > "$p12"
+          security import "$p12" -k "$keychain" -P "$APPLE_CERTIFICATE_BUNDLE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/security
+          # The .p12 has the leaf certificates only. Without Apple's
+          # intermediate the identities are not valid. This adds no trust: the
+          # chain must still end at the Apple root of the system.
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" \
+            https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          # Apple's signing tools use the keys without a prompt.
+          security set-key-partition-list -S 'apple-tool:,apple:' -s -k "$pass" "$keychain" >/dev/null
+          # First in the search list. Paths may contain spaces.
+          list=("$keychain")
+          while IFS= read -r k; do
+            if [ -n "$k" ] && [ "$k" != "$keychain" ]; then list+=("$k"); fi
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*//' -e 's/"//g')
+          security list-keychains -d user -s "${list[@]}"
+          ids="$(security find-identity -v "$keychain")"
+          for i in "Developer ID Application" "Developer ID Installer"; do
+            [[ "$ids" == *"$i"* ]] || { echo "::error::APPLE_CERTIFICATE_BUNDLE has no valid $i identity"; exit 1; }
+          done
+      - name: Provisioning profiles
+        # Developer ID profiles only: the development profiles belong to the
+        # Macs of the developers (see scripts/mkprofiles).
+        working-directory: greywall/darwin
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: go run -C scripts/mkprofiles . -developer-id-only
+      - name: Build, sign, notarize and package
+        # scripts/version.sh reads the version from the tag of this run.
+        working-directory: greywall/darwin
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+        run: |
+          # Build number 19.<run>: above the 17.x and 18.x builds from before
+          # this workflow, so that macOS replaces their system extensions.
+          # Never lower it.
+          just --set release_build_version "19.$GITHUB_RUN_NUMBER" pkg-dist
+      - name: Check the installer
+        working-directory: greywall/darwin
+        run: |
+          app=build/Build/Products/Release/Greywatch.app
+          pkg=build/Build/Products/Release/Greywatch-installer.pkg
+          plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"; }
+          same() { [ "$2" = "$VERSION" ] || { echo "::error::$1 is $2, not $VERSION"; exit 1; }; }
+          build="$(plist "$app" CFBundleVersion)"
+          [ "$build" = "19.$GITHUB_RUN_NUMBER" ] || { echo "::error::the build number is $build"; exit 1; }
+          same "the app's version" "$(plist "$app" CFBundleShortVersionString)"
+          same "the version the app shows" "$(plist "$app" GreywatchVersion)"
+          same "the desktop app's version" "$(plist "$app/Contents/Helpers/GreywatchUI.app" CFBundleShortVersionString)"
+          pkgutil --check-signature "$pkg"
+          xcrun stapler validate "$pkg"
+          spctl -a -vv -t install "$pkg"
+          x="$(mktemp -d)"; trap 'rm -rf "$x"' EXIT
+          pkgutil --expand "$pkg" "$x/pkg"
+          files="$(lsbom -s "$x/pkg/component.pkg/Bom")"
+          for f in Contents/Helpers/GreywatchUI.app/Contents/MacOS/greywatch-app Contents/MacOS/greywatch-ai; do
+            [[ "$files" == *"./Greywatch.app/$f"* ]] || { echo "::error::the installer has no $f"; exit 1; }
+          done
+          mkdir -p "$GITHUB_WORKSPACE/rel"
+          cp "$pkg" "$GITHUB_WORKSPACE/rel/Greywatch-$VERSION-macos.pkg"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos
+          path: rel/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/devid.p12" "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          [ -n "${RELEASE_KEYCHAIN:-}" ] || exit 0
+          security delete-keychain "$RELEASE_KEYCHAIN" 2>/dev/null || true
+
+  publish:
+    name: Draft release
+    needs: [check, linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # The release of the tag.
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.check.outputs.sha }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: rel
+          merge-multiple: true
+      - name: Upload to a draft release
+        run: |
+          now="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)"
+          [ "$now" = "$SHA" ] || { echo "::error::$TAG moved from $SHA to $now during the build"; exit 1; }
+          cd rel
+          sha256sum -- * > "../greywatch-$VERSION-SHA256SUMS"
+          mv "../greywatch-$VERSION-SHA256SUMS" .
+          cat "greywatch-$VERSION-SHA256SUMS"
+          # A second run replaces the files of a draft, never of a release
+          # that people can already download.
+          draft="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .draft")"
+          case "$draft" in
+          "") gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --draft --title "Greywatch $VERSION" --generate-notes ./* ;;
+          true) gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber ./* ;;
+          *) echo "::error::$TAG is already published"; exit 1 ;;
+          esac
+          echo "Draft: https://github.com/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"
+          echo "Install the files on a Mac and a Linux computer, then publish it." >> "$GITHUB_STEP_SUMMARY"

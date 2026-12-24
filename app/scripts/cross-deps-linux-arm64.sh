@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs what an amd64 Debian/Ubuntu host needs to cross-build the desktop
-# app for arm64 (prod-linux.yml): the arm64 builds of WebKitGTK and the other
+# app for arm64 (release.yml): the arm64 builds of WebKitGTK and the other
 # C libraries the app links (multiarch), and the aarch64 C toolchain. Run as
 # root or with sudo. Build afterwards with the variables in
 # cross-env-linux-arm64.sh.

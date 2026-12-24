@@ -1,7 +1,7 @@
 #!/bin/sh
 # Split the Linux packages that greywall/linux/packaging/build.sh made into
-# one folder per system, for one download each (prod-linux.yml uploads each
-# folder as its own artifact):
+# one folder per system, for one download each (release.yml makes one zip of each
+# folder):
 #
 #   greywatch-ubuntu-debian-amd64          desktop .deb, Intel/AMD
 #   greywatch-ubuntu-debian-arm64          desktop .deb, ARM
