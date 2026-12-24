@@ -18,8 +18,8 @@
 # above that tag in dpkg and rpm ("+" sorts after the end of a string).
 #
 # To release, tag a commit on main (main builds read the tags in their own
-# history): git tag vX.Y.Z && git push origin vX.Y.Z (prod-macos.yml and
-# prod-linux.yml build the tag and attach the files to its release).
+# history): git tag vX.Y.Z && git push origin vX.Y.Z (release.yml builds the
+# tag and puts the files on a draft release of it).
 set -eu
 
 numeric=0
