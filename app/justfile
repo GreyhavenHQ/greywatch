@@ -11,9 +11,16 @@ version_numeric := `../scripts/version.sh --numeric`
 default:
     @just --list
 
-# Install the UI dependencies (exact versions from package-lock.json).
+# Install the UI dependencies again (exact versions from package-lock.json).
+# The build recipes do this themselves when it is necessary (`ready`).
 deps:
     npm ci --no-audit --no-fund
+
+# Make this computer ready for a build: on Linux the system libraries
+# (apt-get or dnf, with sudo), then the Node.js packages. Does nothing when
+# all is there. `dev`, `check`, `build` and `build-signed` run it first.
+ready:
+    @scripts/ensure-deps.sh
 
 # Serve the local API from a seeded test store (no signed host needed).
 devapi:
@@ -28,17 +35,17 @@ helper target="":
 
 # Run the app against the dev API (`just devapi` in another terminal), or
 # against the host when GREYWATCH_API_SOCKET is unset and the host runs.
-dev socket=(devapi_dir / "api.sock"): helper
+dev socket=(devapi_dir / "api.sock"): ready helper
     GREYWATCH_API_SOCKET={{socket}} npm run tauri dev
 
 # Typecheck the UI, lint and test the Rust shell.
-check: helper
+check: ready helper
     npm run typecheck
     cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # Unsigned local build (src-tauri/target/release/bundle): the macOS app
 # bundle, or on Linux the deb and rpm (tauri.linux.conf.json).
-build: helper
+build: ready helper
     npm run tauri build -- --config '{"version":"{{version_numeric}}"}'
 
 # The host's local API accepts only clients signed by team {{team}}, so sign
@@ -50,7 +57,7 @@ build: helper
 # Signed debug build (src-tauri/target/debug/bundle/macos/Greywatch.app),
 # not started: for `run` and the dev installer (greywall/darwin `just
 # pkg-local`).
-build-signed: helper
+build-signed: ready helper
     #!/usr/bin/env bash
     set -euo pipefail
     : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY}"
