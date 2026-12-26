@@ -54,6 +54,12 @@ computer ready for the desktop app: it installs the Node.js packages of
 this again only after `package-lock.json` changes. `just app ready` does only
 this step.
 
+Some recipes exist on one system only. The list of `just app` puts them under
+"macOS only" or "Linux only", and shows only those of this computer's system.
+For example, `just app run` on a Mac builds with an Apple signature and opens
+the app with the installed Greywatch; on Linux it runs the app with the
+`greywatchd` of the computer. `just macos` is the same as `just mac`.
+
 `just mac`, `just linux` and `just app` without a recipe list
 the recipes of that component. Each component has its own justfile, so `just`
 in its directory gives the same recipes.
