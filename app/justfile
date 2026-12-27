@@ -5,8 +5,11 @@ devapi_dir := justfile_directory() / "../.devapi"
 # The version from the git tags (../scripts/version.sh): the full one shows in
 # the window (src/version.ts reads VITE_GREYWATCH_VERSION when Vite builds the
 # UI); the bundle gets X.Y.Z (tauri.conf.json's version is only a fallback).
-export VITE_GREYWATCH_VERSION := `../scripts/version.sh`
-version_numeric := `../scripts/version.sh --numeric`
+# VERSION replaces it, as in greywall/linux/justfile, so that `VERSION=1.2.3
+# just pkg` gives one version to the packages, the daemon and the app.
+version_override := trim_start_match(env_var_or_default("VERSION", ""), "v")
+export VITE_GREYWATCH_VERSION := if version_override != "" { version_override } else { `../scripts/version.sh` }
+version_numeric := if version_override != "" { replace_regex(version_override, '[-+].*$', "") } else { `../scripts/version.sh --numeric` }
 
 # The list shows the recipes that you start yourself. `run` and `build` do the
 # work of this computer's system. The steps that they run (ready, deps, helper,

@@ -4,7 +4,8 @@ out := justfile_directory() / "out"
 # The version from the git tags (../../scripts/version.sh), the same one the
 # desktop app gets, so a package and the app inside it agree. VERSION
 # replaces it (the release workflow gives X.Y.Z).
-version := env_var_or_default("VERSION", `../../scripts/version.sh 2>/dev/null || echo 0.0.1`)
+version_override := trim_start_match(env_var_or_default("VERSION", ""), "v")
+version := if version_override != "" { version_override } else { `../../scripts/version.sh 2>/dev/null || echo 0.0.1` }
 image := "greywatch-test"
 ldflags := "-s -w -X main.version=" + version
 # Go build tags.
