@@ -1,14 +1,19 @@
 # Linux endpoint: build, test, package. Run from greywall/linux.
 root := justfile_directory() / ".."
 out := justfile_directory() / "out"
-version := env_var_or_default("VERSION", "0.0.1")
+# The version from the git tags (../../scripts/version.sh), the same one the
+# desktop app gets, so a package and the app inside it agree. VERSION
+# replaces it (the release workflow gives X.Y.Z).
+version_override := trim_start_match(env_var_or_default("VERSION", ""), "v")
+version := if version_override != "" { version_override } else { `../../scripts/version.sh 2>/dev/null || echo 0.0.1` }
 image := "greywatch-test"
 ldflags := "-s -w -X main.version=" + version
 # Go build tags.
 tags := ""
 
+[private]
 default:
-    @just --list
+    @just --list --unsorted
 
 # Build static daemon + CLI for amd64 and arm64 into out/.
 build:
@@ -23,12 +28,14 @@ test:
     go test -C {{root}} -race ./linux/... ./internal/...
 
 # Build the test image (Go + nftables + certutil).
+[private]
 docker-image:
     docker build -t {{image}} {{justfile_directory()}}/testing
 
 # Full Linux test run in a privileged container: unit + nftables + fanotify +
 # sock_diag and eBPF. Network changes stay in the container namespace.
 # Set GREYWATCH_NET_TESTS=1 to include the outbound redirect test.
+[doc('Run all Linux tests in a privileged container (Docker)')]
 docker-test: docker-image
     docker run --rm --privileged --pid host --cgroupns host --tmpfs /mnt/fstest:rw,exec \
       -v {{root}}/..:/w -w /w/greywall -v "$(go env GOMODCACHE)":/go/pkg/mod \
@@ -50,12 +57,15 @@ bpf-gen: docker-image
 pkg:
     VERSION={{version}} {{justfile_directory()}}/packaging/build.sh
 
+# Format the Go code.
 fmt:
     go run -C {{root}} mvdan.cc/gofumpt@latest -w linux internal
 
+# Run golangci-lint for Linux.
 lint:
     cd {{root}} && GOOS=linux golangci-lint run ./linux/... ./internal/...
 
+# Remove the build results.
 clean:
     rm -rf {{out}}
 

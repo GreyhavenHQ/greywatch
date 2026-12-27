@@ -5,17 +5,34 @@ devapi_dir := justfile_directory() / "../.devapi"
 # The version from the git tags (../scripts/version.sh): the full one shows in
 # the window (src/version.ts reads VITE_GREYWATCH_VERSION when Vite builds the
 # UI); the bundle gets X.Y.Z (tauri.conf.json's version is only a fallback).
-export VITE_GREYWATCH_VERSION := `../scripts/version.sh`
-version_numeric := `../scripts/version.sh --numeric`
+# VERSION replaces it, as in greywall/linux/justfile, so that `VERSION=1.2.3
+# just pkg` gives one version to the packages, the daemon and the app.
+version_override := trim_start_match(env_var_or_default("VERSION", ""), "v")
+export VITE_GREYWATCH_VERSION := if version_override != "" { version_override } else { `../scripts/version.sh` }
+version_numeric := if version_override != "" { replace_regex(version_override, '[-+].*$', "") } else { `../scripts/version.sh --numeric` }
 
+# The list shows the recipes that you start yourself. `run` and `build` do the
+# work of this computer's system. The steps that they run (ready, deps, helper,
+# build-signed, dist, linux-binary) are private: `just <name>` still runs them.
+[private]
 default:
-    @just --list
+    @just --list --unsorted
 
-# Install the UI dependencies (exact versions from package-lock.json).
+# Install the UI dependencies again (exact versions from package-lock.json).
+# The build recipes do this themselves when it is necessary (`ready`).
+[private]
 deps:
     npm ci --no-audit --no-fund
 
+# Make this computer ready for a build: on Linux the system libraries
+# (apt-get or dnf, with sudo), then the Node.js packages. Does nothing when
+# all is there. `dev`, `check`, `build` and `build-signed` run it first.
+[private]
+ready:
+    @scripts/ensure-deps.sh
+
 # Serve the local API from a seeded test store (no signed host needed).
+[doc('Serve test data for `just dev`')]
 devapi:
     go run -C .. ./internal/local/api/cmd/devapi -dir {{devapi_dir}} -seed
 
@@ -23,22 +40,27 @@ devapi:
 # host's target, or for `target` (a Rust triple). tauri build/dev and cargo
 # need it first: Tauri ships it next to the app's executable.
 # The helper gets the same version as the app.
+[private]
 helper target="":
     scripts/build-helper.sh "{{target}}" "{{VITE_GREYWATCH_VERSION}}"
 
 # Run the app against the dev API (`just devapi` in another terminal), or
 # against the host when GREYWATCH_API_SOCKET is unset and the host runs.
-dev socket=(devapi_dir / "api.sock"): helper
+[doc('Run the app with test data (start `just devapi` in another terminal first)')]
+dev socket=(devapi_dir / "api.sock"): ready helper
+    @scripts/quit-running-app.sh
     GREYWATCH_API_SOCKET={{socket}} npm run tauri dev
 
 # Typecheck the UI, lint and test the Rust shell.
-check: helper
+[doc('Typecheck the UI, lint and test the Rust shell')]
+check: ready helper
     npm run typecheck
     cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # Unsigned local build (src-tauri/target/release/bundle): the macOS app
 # bundle, or on Linux the deb and rpm (tauri.linux.conf.json).
-build: helper
+[doc('Build the app, not signed: the macOS app bundle, or on Linux the deb and rpm')]
+build: ready helper
     npm run tauri build -- --config '{"version":"{{version_numeric}}"}'
 
 # The host's local API accepts only clients signed by team {{team}}, so sign
@@ -50,10 +72,16 @@ build: helper
 # Signed debug build (src-tauri/target/debug/bundle/macos/Greywatch.app),
 # not started: for `run` and the dev installer (greywall/darwin `just
 # pkg-local`).
-build-signed: helper
+[private]
+[macos]
+_identity:
+    @../scripts/need-signing-identity.sh {{team}}
+
+[private]
+[macos]
+build-signed: _identity ready helper
     #!/usr/bin/env bash
     set -euo pipefail
-    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY}"
     npm run tauri build -- --debug --bundles app --config '{"version":"{{version_numeric}}","bundle":{"macOS":{"entitlements":null}}}'
     app=src-tauri/target/debug/bundle/macos/Greywatch.app
     for f in "$app" "$app/Contents/MacOS/greywatch-ai"; do
@@ -64,6 +92,8 @@ build-signed: helper
     done
 
 # Signed debug build for the running host; quits the old window, opens the new one.
+[macos]
+[doc('Build and open the app with the Greywatch of this computer (macOS: needs APPLE_SIGNING_IDENTITY)')]
 run: build-signed
     #!/usr/bin/env bash
     set -euo pipefail
@@ -82,6 +112,8 @@ run: build-signed
 #                           (the same one greywall/darwin uses)
 # The greywatch-ai sidecar is signed with the app's identity and hardened
 # runtime (Tauri signs externalBin before the app) and notarized with it.
+[private]
+[macos]
 dist: helper
     #!/usr/bin/env bash
     set -euo pipefail
@@ -98,3 +130,32 @@ dist: helper
     ents="$(codesign -d --entitlements - "$app" 2>/dev/null)"
     [[ "$ents" == *group.co.greywatch* ]] || { echo "Greywatch.app lacks the group.co.greywatch entitlement" >&2; exit 1; }
     spctl -a -vv "$app"
+
+# The socket is the one of greywatchd (/run/greywatch/local-api.sock): the
+# variable must not be set. The app permits one instance for each user, so
+# this quits a Greywatch app that is in operation first (the installed one
+# in the tray): without that, the new build only opens the old app's window.
+[linux]
+[doc('Build and open the app with the Greywatch of this computer (the greywatchd service)')]
+run: ready helper
+    @scripts/quit-running-app.sh
+    env -u GREYWATCH_API_SOCKET npm run tauri dev
+
+# The desktop binary for the combined Linux package, without a bundle, in
+# ../greywall/linux/out/greywatch-app-<arch>: packaging/build.sh there makes
+# the `greywatch` package only when it finds this file. For this computer's
+# architecture only. The root `just pkg` runs it.
+[private]
+[linux]
+linux-binary: ready helper
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(uname -m)" in
+        x86_64) arch=amd64 ;;
+        aarch64 | arm64) arch=arm64 ;;
+        *) echo "linux-binary: no package architecture for $(uname -m)" >&2; exit 1 ;;
+    esac
+    npm run tauri build -- --no-bundle --config '{"version":"{{version_numeric}}"}'
+    mkdir -p ../greywall/linux/out
+    cp src-tauri/target/release/greywatch-app "../greywall/linux/out/greywatch-app-$arch"
+    echo "desktop binary: greywall/linux/out/greywatch-app-$arch"
