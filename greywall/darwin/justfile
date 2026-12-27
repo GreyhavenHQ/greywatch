@@ -34,8 +34,11 @@ release_build_version := `n="$(grep -E 'CURRENT_PROJECT_VERSION:' project.yml | 
 # The version from the git tags (scripts/version.sh): X.Y.Z for the bundle
 # and pkg version fields (numbers only), the full one (with +main.<run> or
 # +dev, the commit) for the Greywatch menu (Info.plist GreywatchVersion).
-version_numeric := `../../scripts/version.sh --numeric`
-version_full := `../../scripts/version.sh`
+# VERSION replaces it, as in app/justfile and greywall/linux/justfile, so that
+# the host and the desktop app inside it get the same version.
+version_override := trim_start_match(env_var_or_default("VERSION", ""), "v")
+version_numeric := if version_override != "" { replace_regex(version_override, '[-+].*$', "") } else { `../../scripts/version.sh --numeric` }
+version_full := if version_override != "" { version_override } else { `../../scripts/version.sh` }
 version_settings := "MARKETING_VERSION=" + version_numeric + " GREYWATCH_VERSION=" + version_full
 
 go_tags := ""
