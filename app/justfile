@@ -45,6 +45,7 @@ helper target="":
 # against the host when GREYWATCH_API_SOCKET is unset and the host runs.
 [doc('Run the app with test data (start `just devapi` in another terminal first)')]
 dev socket=(devapi_dir / "api.sock"): ready helper
+    @scripts/quit-running-app.sh
     GREYWATCH_API_SOCKET={{socket}} npm run tauri dev
 
 # Typecheck the UI, lint and test the Rust shell.
@@ -78,7 +79,6 @@ _identity:
 build-signed: _identity ready helper
     #!/usr/bin/env bash
     set -euo pipefail
-    ../scripts/need-signing-identity.sh {{team}}
     npm run tauri build -- --debug --bundles app --config '{"version":"{{version_numeric}}","bundle":{"macOS":{"entitlements":null}}}'
     app=src-tauri/target/debug/bundle/macos/Greywatch.app
     for f in "$app" "$app/Contents/MacOS/greywatch-ai"; do
@@ -129,10 +129,13 @@ dist: helper
     spctl -a -vv "$app"
 
 # The socket is the one of greywatchd (/run/greywatch/local-api.sock): the
-# variable must not be set.
+# variable must not be set. The app permits one instance for each user, so
+# this quits a Greywatch app that is in operation first (the installed one
+# in the tray): without that, the new build only opens the old app's window.
 [linux]
 [doc('Build and open the app with the Greywatch of this computer (the greywatchd service)')]
 run: ready helper
+    @scripts/quit-running-app.sh
     env -u GREYWATCH_API_SOCKET npm run tauri dev
 
 # The desktop binary for the combined Linux package, without a bundle, in

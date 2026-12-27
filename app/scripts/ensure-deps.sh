@@ -7,13 +7,14 @@
 #      packages with apt-get or dnf. That needs root: it shows the command and
 #      runs it with sudo.
 #   2. The Node.js packages of package-lock.json (npm ci), if node_modules is
-#      missing or older than package-lock.json.
+#      missing, not complete (no tauri or tsc command) or older than
+#      package-lock.json.
 #
 # It does nothing when all is there. It does not install Go, Node.js or Rust:
 # ../../scripts/check-tools.sh names the ones that are missing, first.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
-"$app/../scripts/check-tools.sh"
+"$app/../scripts/check-tools.sh" app
 
 if [ "$(uname -s)" = Linux ]; then
     missing=()
@@ -55,8 +56,12 @@ if [ "$(uname -s)" = Linux ]; then
     fi
 fi
 
-# npm writes node_modules/.package-lock.json when it installs.
-if [ ! -f "$app/node_modules/.package-lock.json" ] || [ "$app/package-lock.json" -nt "$app/node_modules/.package-lock.json" ]; then
+# npm writes node_modules/.package-lock.json when it installs. The commands
+# are there only after a complete install: an interrupted one can leave the
+# file without them.
+if [ ! -f "$app/node_modules/.package-lock.json" ] ||
+    [ "$app/package-lock.json" -nt "$app/node_modules/.package-lock.json" ] ||
+    [ ! -x "$app/node_modules/.bin/tauri" ] || [ ! -x "$app/node_modules/.bin/tsc" ]; then
     echo "Installing the Node.js packages of package-lock.json (npm ci)"
     (cd "$app" && npm ci --no-audit --no-fund)
 fi

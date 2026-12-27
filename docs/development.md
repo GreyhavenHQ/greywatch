@@ -59,9 +59,18 @@ installs the Node.js packages of `app/package-lock.json` and, on Linux, the
 system libraries. A later build does this again only after
 `package-lock.json` changes.
 
+On Linux, the install of the system libraries changes the system packages:
+the build shows the `apt-get` or `dnf` command and runs it with `sudo`.
+
 The commands do not install Go, Rust, Node.js, Xcode, xcodegen or nfpm. If
 one is missing, the command stops before the build and names each missing
-tool with the command that installs it.
+tool with the command that installs it. Each command checks only the tools
+it uses: `just test` needs Go (and Xcode and xcodegen on a Mac), not Node.js
+or Rust.
+
+On Linux, `just run` and `just app dev` first quit a Greywatch app that is
+in operation (the installed one in the tray). The app permits one instance
+for each user, so the new build cannot start beside it.
 
 On a Mac, `just run` and `just pkg` sign the desktop app, so they need
 `APPLE_SIGNING_IDENTITY`: an Apple Development identity of the Greywatch

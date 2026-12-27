@@ -40,34 +40,34 @@ tools *kinds:
 [group('this computer')]
 [doc('Build the agent and the desktop app, not signed')]
 [macos]
-build: (tools "agent") (mac "compile") (app "build")
+build: (tools "agent" "app") (mac "compile") (app "build")
 
 # Build the agent and the desktop app (a check that all compiles).
 [group('this computer')]
 [doc('Build the agent and the desktop app, not signed')]
 [linux]
-build: (tools "agent") (linux "build") (app "build")
+build: (tools "agent" "app") (linux "build") (app "build")
 
 
 # Build the development installer: the agent with the desktop app inside.
 [group('this computer')]
 [doc('Build the installer (macOS) or the packages (Linux), with the desktop app inside')]
 [macos]
-pkg: (tools "agent") (mac "pkg-local")
+pkg: (tools "agent" "app") (mac "pkg-local")
 
 # Build the Linux packages (deb, rpm): `greywatch` (the desktop app with the
 # agent, for this computer's architecture) and `greywatch-server`. Needs nfpm.
 [group('this computer')]
 [doc('Build the installer (macOS) or the packages (Linux), with the desktop app inside')]
 [linux]
-pkg: (tools "agent" "nfpm") (app "linux-binary") (linux "pkg")
+pkg: (tools "agent" "app" "nfpm") (app "linux-binary") (linux "pkg")
 
 
 # macOS: build the agent with the desktop app inside, install it and start it.
 [group('this computer')]
 [doc('Build, then start Greywatch on this computer')]
 [macos]
-run: (tools "agent") (mac "run-local")
+run: (tools "agent" "app") (mac "run-local")
 
 # Linux: run the desktop app with the greywatchd of this computer.
 [group('this computer')]
@@ -85,7 +85,7 @@ test: (tools "agent") go-test (mac "test-swift")
 [group('this computer')]
 [doc('Run the Go tests, then the tests of the agent of this system')]
 [linux]
-test: tools go-test
+test: (tools "agent") go-test
 
 
 # Typecheck the desktop app's UI, lint and test its Rust shell.
