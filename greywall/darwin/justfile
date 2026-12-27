@@ -47,22 +47,28 @@ panes := "SetupPane"
 # Log streams, namespaced: `just log::all`, `just log::app-profiles`, etc.
 mod log
 
-# List available recipes
+# The list shows the recipes that you start yourself. The steps that they run
+# (core, endpoint, esfcore, gen, test-swift, dist, notarize, dmg, desktop-dist,
+# pkg-local, run-local) are private: `just <name>` still runs them.
+[private]
 default:
-    @just --list
+    @just --list --unsorted
 
 # Build the Go core as a static c-archive (libgreywatchcore.a + header)
+[private]
 core:
     CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 MACOSX_DEPLOYMENT_TARGET=15.0 \
         go build -C core -tags '{{go_tags}}' -buildmode=c-archive -o out/libgreywatchcore.a .
 
 # Build the endpoint library (local store, ingest) as a c-archive for the app.
+[private]
 endpoint:
     CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 MACOSX_DEPLOYMENT_TARGET=15.0 \
         go build -C endpoint -tags '{{go_tags}}' -buildmode=c-archive -o out/libgreywatchendpoint.a .
 
 # Build the Endpoint Security core (es_new_client + fs event capture) as a
 # c-archive for the EndpointSecurityExtension system extension.
+[private]
 esfcore:
     CGO_ENABLED=1 GOOS=darwin GOARCH=arm64 MACOSX_DEPLOYMENT_TARGET=15.0 \
         go build -C esfcore -tags '{{go_tags}}' -buildmode=c-archive -o out/libgreywatchesfs.a .
@@ -77,6 +83,8 @@ esfcore:
 # Run the Go unit tests (core relay/sniff, endpoint ingest, esfcore
 # process-tree/path-filter capture rules, and the internal packages) under
 # the race detector, then the Swift tests.
+[group('develop')]
+[doc('Run the Go tests and the Swift tests')]
 test: test-swift
     go test -C core -race -tags '{{go_tags}}' ./...
     go test -C endpoint -race -tags '{{go_tags}}' ./...
@@ -84,15 +92,19 @@ test: test-swift
     go test -C .. -race ./internal/...
 
 # Swift unit tests (ProxyIPC codec). Standalone logic-test bundle, no app host.
+[private]
 test-swift: gen
     xcodebuild test -project {{project}} -scheme GreywatchTests \
         -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO {{swift_conditions}} -quiet
 
 # Regenerate the Xcode project from the project spec
+[private]
 gen:
     xcodegen generate --spec {{spec}}
 
 # Compile both targets without code signing (fast correctness check)
+[group('develop')]
+[doc('Compile the agent without a signature (a fast check)')]
 compile: core endpoint esfcore gen
     xcodebuild -project {{project}} -scheme {{scheme}} -configuration {{config}} \
         -destination 'platform=macOS,arch=arm64' -derivedDataPath {{derived}} \
@@ -105,6 +117,8 @@ compile: core endpoint esfcore gen
 # (`just profiles` once). DESKTOP_APP=<absolute path to a signed desktop app>
 # puts it into the host (Contents/Helpers/GreywatchUI.app, project.yml);
 # without it the host is built alone.
+[group('develop')]
+[doc('Build the agent with an Apple Development signature')]
 build: core endpoint esfcore gen
     xcodebuild -project {{project}} -scheme {{scheme}} -configuration Debug \
         -destination 'platform=macOS,arch=arm64' -derivedDataPath {{derived}} \
@@ -115,6 +129,8 @@ build: core endpoint esfcore gen
 # Development profile (Debug / `just run`, registers this Mac as a device). Names
 # them to match project.yml; enables the NetworkExtension capability. One-time.
 # Needs an ASC API key exported as ASC_KEY_ID / ASC_ISSUER_ID / ASC_KEY_PATH.
+[group('tools')]
+[doc('Make and install the provisioning profiles (one time; needs an App Store Connect key)')]
 profiles:
     go run -C scripts/mkprofiles .
 
@@ -124,6 +140,7 @@ profiles:
 # builds don't drop files a target stopped producing). Dev `run` stays incremental.
 # The Developer ID desktop app (`desktop-dist`) is built first and goes into
 # the host before the host is signed.
+[private]
 dist: core endpoint esfcore gen desktop-dist
     xcodebuild -project {{project}} -scheme {{scheme}} -configuration Release \
         -destination 'platform=macOS,arch=arm64' -derivedDataPath {{derived}} \
@@ -155,6 +172,7 @@ _notarize-staple FILE STAPLE_TARGET:
 # Notarize the Developer ID build and staple the ticket, reusing the ASC key
 # from .env. Builds via `dist` first. Needs ASC_KEY_ID / ASC_ISSUER_ID and the
 # key (ASC_KEY inline or ASC_KEY_PATH).
+[private]
 notarize: dist
     #!/usr/bin/env bash
     set -euo pipefail
@@ -168,6 +186,7 @@ notarize: dist
 # background (arrow + "drag to Applications" copy, rendered by scripts/dmgbg.swift),
 # the app and an /Applications drop-target laid out by Finder, then the DMG is
 # notarized + stapled. Runs `notarize` first.
+[private]
 dmg: notarize
     #!/usr/bin/env bash
     set -euo pipefail
@@ -261,6 +280,8 @@ _product PRODUCTS OUT:
 # on`. DESKTOP_APP=<absolute path to the desktop app> puts the desktop app
 # into the host (a signed build from `cd ../../app && just build-signed`);
 # `pkg-local` does both.
+[group('installer')]
+[doc('Build the development installer. Agent only: `just pkg` in the repository root adds the desktop app')]
 pkg: build (_panes config)
     just _product "{{products}}" "{{products}}/{{scheme}}-installer.pkg"
     @echo "unsigned dev installer: {{products}}/{{scheme}}-installer.pkg"
@@ -268,6 +289,7 @@ pkg: build (_panes config)
 # Dev installer of the one app (unsigned .pkg, as `pkg`): the signed debug
 # desktop app (app/ `just build-signed`; APPLE_SIGNING_IDENTITY = an Apple
 # Development identity of team J3637Z43TR), then `pkg` with it.
+[private]
 pkg-local:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -281,6 +303,7 @@ pkg-local:
 # `just dist`. Signing identity: DEVID_APP, else "Developer ID Application";
 # the ASC key as for `notarize` (ASC_KEY inline or ASC_KEY_PATH); the profile
 # from `just profiles` unless DESKTOP_PROFILE names another.
+[private]
 desktop-dist:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -316,6 +339,8 @@ desktop-dist:
 # Needs Developer ID Application + Developer ID Installer certs (override the
 # installer identity with DEVID_INSTALLER if matching is ambiguous). A silent
 # install skips the panes.
+[group('installer')]
+[doc('Build the release installer: Developer ID signature and notarization')]
 pkg-dist: notarize (_panes "Release")
     #!/usr/bin/env bash
     set -euo pipefail
@@ -330,6 +355,8 @@ pkg-dist: notarize (_panes "Release")
     echo "signed + notarized installer: $out"
 
 # Bump CURRENT_PROJECT_VERSION so the next `just run` reloads the extension without a re-approval cycle (run after changing extension code).
+[group('develop')]
+[doc('Increase the build number in project.yml')]
 bump:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -345,6 +372,8 @@ bump:
 # Installs as /Applications/{{bundle}}, in place of a bundle that is there.
 # With DESKTOP_APP (see `build`) the desktop app is inside;
 # `run-local` builds it too.
+[group('develop')]
+[doc('Build, install in /Applications and start. Agent only: `just run` in the repository root adds the desktop app')]
 run: build
     -killall {{scheme}} 2>/dev/null
     -pkill -x greywatch-app 2>/dev/null
@@ -357,6 +386,7 @@ run: build
 
 # `run` with the desktop app inside: the signed debug desktop app (app/ `just
 # build-signed`; APPLE_SIGNING_IDENTITY as for `pkg-local`), then `run`.
+[private]
 run-local:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -366,6 +396,8 @@ run-local:
     DESKTOP_APP="$app_dir/src-tauri/target/debug/bundle/macos/Greywatch.app" just run
 
 # Show installed system extensions and the proxy state
+[group('tools')]
+[doc('Show the installed system extensions')]
 status:
     systemextensionsctl list
 
@@ -378,10 +410,14 @@ status:
 # privileged helper daemon and the System-keychain MITM CA + trust, deactivates
 # both extensions (it stops there if one stays active), removes the app, and clears per-user state (app-group container,
 # config defaults, generic-password keychain items). --confirmed skips its y/N.
+[group('tools')]
+[doc('Remove Greywatch from this Mac')]
 uninstall:
     installer/uninstall.command --confirmed
     @echo "note: an SE key (keychain) and the saved NE VPN config persist — see the recipe comment"
 
 # Remove build artifacts
+[group('tools')]
+[doc('Remove the build results')]
 clean:
     rm -rf {{derived}} core/out

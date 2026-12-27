@@ -8,28 +8,28 @@ devapi_dir := justfile_directory() / "../.devapi"
 export VITE_GREYWATCH_VERSION := `../scripts/version.sh`
 version_numeric := `../scripts/version.sh --numeric`
 
-# A recipe under "macOS only" or "Linux only" exists only on that system.
+# The list shows the recipes that you start yourself. `run` and `build` do the
+# work of this computer's system. The steps that they run (ready, deps, helper,
+# build-signed, dist, linux-binary) are private: `just <name>` still runs them.
 [private]
 default:
     @just --list --unsorted
 
 # Install the UI dependencies again (exact versions from package-lock.json).
 # The build recipes do this themselves when it is necessary (`ready`).
-[group('all systems')]
-[doc('Install the Node.js packages again (the build recipes do it when necessary)')]
+[private]
 deps:
     npm ci --no-audit --no-fund
 
 # Make this computer ready for a build: on Linux the system libraries
 # (apt-get or dnf, with sudo), then the Node.js packages. Does nothing when
 # all is there. `dev`, `check`, `build` and `build-signed` run it first.
-[group('all systems')]
-[doc('Make this computer ready for a build: system libraries (Linux), Node.js packages')]
+[private]
 ready:
     @scripts/ensure-deps.sh
 
 # Serve the local API from a seeded test store (no signed host needed).
-[group('all systems')]
+[doc('Serve test data for `just dev`')]
 devapi:
     go run -C .. ./internal/local/api/cmd/devapi -dir {{devapi_dir}} -seed
 
@@ -37,27 +37,24 @@ devapi:
 # host's target, or for `target` (a Rust triple). tauri build/dev and cargo
 # need it first: Tauri ships it next to the app's executable.
 # The helper gets the same version as the app.
-[group('all systems')]
-[doc('Build the greywatch-ai helper (the build recipes do it)')]
+[private]
 helper target="":
     scripts/build-helper.sh "{{target}}" "{{VITE_GREYWATCH_VERSION}}"
 
 # Run the app against the dev API (`just devapi` in another terminal), or
 # against the host when GREYWATCH_API_SOCKET is unset and the host runs.
-[group('all systems')]
 [doc('Run the app with test data (start `just devapi` in another terminal first)')]
 dev socket=(devapi_dir / "api.sock"): ready helper
     GREYWATCH_API_SOCKET={{socket}} npm run tauri dev
 
 # Typecheck the UI, lint and test the Rust shell.
-[group('all systems')]
+[doc('Typecheck the UI, lint and test the Rust shell')]
 check: ready helper
     npm run typecheck
     cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 # Unsigned local build (src-tauri/target/release/bundle): the macOS app
 # bundle, or on Linux the deb and rpm (tauri.linux.conf.json).
-[group('all systems')]
 [doc('Build the app, not signed: the macOS app bundle, or on Linux the deb and rpm')]
 build: ready helper
     npm run tauri build -- --config '{"version":"{{version_numeric}}"}'
@@ -71,9 +68,8 @@ build: ready helper
 # Signed debug build (src-tauri/target/debug/bundle/macos/Greywatch.app),
 # not started: for `run` and the dev installer (greywall/darwin `just
 # pkg-local`).
-[group('macOS only')]
+[private]
 [macos]
-[doc('Build the app with an Apple Development signature (APPLE_SIGNING_IDENTITY), not started')]
 build-signed: ready helper
     #!/usr/bin/env bash
     set -euo pipefail
@@ -88,9 +84,8 @@ build-signed: ready helper
     done
 
 # Signed debug build for the running host; quits the old window, opens the new one.
-[group('macOS only')]
 [macos]
-[doc('Build with an Apple Development signature and open the app with the installed Greywatch')]
+[doc('Build and open the app with the Greywatch of this computer (macOS: needs APPLE_SIGNING_IDENTITY)')]
 run: build-signed
     #!/usr/bin/env bash
     set -euo pipefail
@@ -109,9 +104,8 @@ run: build-signed
 #                           (the same one greywall/darwin uses)
 # The greywatch-ai sidecar is signed with the app's identity and hardened
 # runtime (Tauri signs externalBin before the app) and notarized with it.
-[group('macOS only')]
+[private]
 [macos]
-[doc('Build the release app: Developer ID signature and notarization')]
 dist: helper
     #!/usr/bin/env bash
     set -euo pipefail
@@ -131,8 +125,26 @@ dist: helper
 
 # The socket is the one of greywatchd (/run/greywatch/local-api.sock): the
 # variable must not be set.
-[group('Linux only')]
 [linux]
-[doc('Run the app with the greywatchd of this computer')]
+[doc('Build and open the app with the Greywatch of this computer (the greywatchd service)')]
 run: ready helper
     env -u GREYWATCH_API_SOCKET npm run tauri dev
+
+# The desktop binary for the combined Linux package, without a bundle, in
+# ../greywall/linux/out/greywatch-app-<arch>: packaging/build.sh there makes
+# the `greywatch` package only when it finds this file. For this computer's
+# architecture only. The root `just pkg` runs it.
+[private]
+[linux]
+linux-binary: ready helper
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(uname -m)" in
+        x86_64) arch=amd64 ;;
+        aarch64 | arm64) arch=arm64 ;;
+        *) echo "linux-binary: no package architecture for $(uname -m)" >&2; exit 1 ;;
+    esac
+    npm run tauri build -- --no-bundle --config '{"version":"{{version_numeric}}"}'
+    mkdir -p ../greywall/linux/out
+    cp src-tauri/target/release/greywatch-app "../greywall/linux/out/greywatch-app-$arch"
+    echo "desktop binary: greywall/linux/out/greywatch-app-$arch"

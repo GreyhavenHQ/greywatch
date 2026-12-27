@@ -7,8 +7,9 @@ ldflags := "-s -w -X main.version=" + version
 # Go build tags.
 tags := ""
 
+[private]
 default:
-    @just --list
+    @just --list --unsorted
 
 # Build static daemon + CLI for amd64 and arm64 into out/.
 build:
@@ -23,12 +24,14 @@ test:
     go test -C {{root}} -race ./linux/... ./internal/...
 
 # Build the test image (Go + nftables + certutil).
+[private]
 docker-image:
     docker build -t {{image}} {{justfile_directory()}}/testing
 
 # Full Linux test run in a privileged container: unit + nftables + fanotify +
 # sock_diag and eBPF. Network changes stay in the container namespace.
 # Set GREYWATCH_NET_TESTS=1 to include the outbound redirect test.
+[doc('Run all Linux tests in a privileged container (Docker)')]
 docker-test: docker-image
     docker run --rm --privileged --pid host --cgroupns host --tmpfs /mnt/fstest:rw,exec \
       -v {{root}}/..:/w -w /w/greywall -v "$(go env GOMODCACHE)":/go/pkg/mod \
@@ -50,12 +53,15 @@ bpf-gen: docker-image
 pkg:
     VERSION={{version}} {{justfile_directory()}}/packaging/build.sh
 
+# Format the Go code.
 fmt:
     go run -C {{root}} mvdan.cc/gofumpt@latest -w linux internal
 
+# Run golangci-lint for Linux.
 lint:
     cd {{root}} && GOOS=linux golangci-lint run ./linux/... ./internal/...
 
+# Remove the build results.
 clean:
     rm -rf {{out}}
 
