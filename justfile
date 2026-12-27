@@ -28,40 +28,46 @@ just := quote(just_executable())
 default:
     @{{ just }} --list --unsorted
 
+# Stop with the list of the build tools that are not installed (and how to
+# install each), before a build starts.
+[private]
+tools *kinds:
+    @scripts/check-tools.sh "$@"
+
 # --- All components of this computer's OS -------------------------------------
 
 # Build the agent and the desktop app, unsigned (a check that all compiles).
 [group('this computer')]
 [doc('Build the agent and the desktop app, not signed')]
 [macos]
-build: (mac "compile") (app "build")
+build: (tools "agent") (mac "compile") (app "build")
 
 # Build the agent and the desktop app (a check that all compiles).
 [group('this computer')]
 [doc('Build the agent and the desktop app, not signed')]
 [linux]
-build: (linux "build") (app "build")
+build: (tools "agent") (linux "build") (app "build")
 
 
 # Build the development installer: the agent with the desktop app inside.
 [group('this computer')]
 [doc('Build the installer (macOS) or the packages (Linux), with the desktop app inside')]
 [macos]
-pkg: (mac "pkg-local")
+pkg: (tools "agent") (mac "pkg-local")
 
 # Build the Linux packages (deb, rpm): `greywatch` (the desktop app with the
 # agent, for this computer's architecture) and `greywatch-server`. Needs nfpm.
 [group('this computer')]
 [doc('Build the installer (macOS) or the packages (Linux), with the desktop app inside')]
 [linux]
-pkg: (app "linux-binary") (linux "pkg")
+pkg: (tools "agent" "nfpm") (app "linux-binary") (linux "pkg")
 
 
 # macOS: build the agent with the desktop app inside, install it and start it.
 [group('this computer')]
 [doc('Build, then start Greywatch on this computer')]
 [macos]
-run: (mac "run-local")
+run: (tools "agent") (mac "run-local")
 
 # Linux: run the desktop app with the greywatchd of this computer.
 [group('this computer')]
@@ -73,13 +79,13 @@ run: (app "run")
 [group('this computer')]
 [doc('Run the Go tests, then the tests of the agent of this system')]
 [macos]
-test: go-test (mac "test-swift")
+test: (tools "agent") go-test (mac "test-swift")
 
 # Run the Go tests of all packages.
 [group('this computer')]
 [doc('Run the Go tests, then the tests of the agent of this system')]
 [linux]
-test: go-test
+test: tools go-test
 
 
 # Typecheck the desktop app's UI, lint and test its Rust shell.

@@ -59,6 +59,15 @@ installs the Node.js packages of `app/package-lock.json` and, on Linux, the
 system libraries. A later build does this again only after
 `package-lock.json` changes.
 
+The commands do not install Go, Rust, Node.js, Xcode, xcodegen or nfpm. If
+one is missing, the command stops before the build and names each missing
+tool with the command that installs it.
+
+On a Mac, `just run` and `just pkg` sign the desktop app, so they need
+`APPLE_SIGNING_IDENTITY`: an Apple Development identity of the Greywatch
+team. Without it they stop and show how to set it. `just build` needs no
+signature.
+
 For one component only, use its name:
 
 ```sh

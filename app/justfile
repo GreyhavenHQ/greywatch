@@ -70,10 +70,15 @@ build: ready helper
 # pkg-local`).
 [private]
 [macos]
-build-signed: ready helper
+_identity:
+    @../scripts/need-signing-identity.sh {{team}}
+
+[private]
+[macos]
+build-signed: _identity ready helper
     #!/usr/bin/env bash
     set -euo pipefail
-    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY}"
+    ../scripts/need-signing-identity.sh {{team}}
     npm run tauri build -- --debug --bundles app --config '{"version":"{{version_numeric}}","bundle":{"macOS":{"entitlements":null}}}'
     app=src-tauri/target/debug/bundle/macos/Greywatch.app
     for f in "$app" "$app/Contents/MacOS/greywatch-ai"; do

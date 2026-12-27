@@ -9,9 +9,11 @@
 #   2. The Node.js packages of package-lock.json (npm ci), if node_modules is
 #      missing or older than package-lock.json.
 #
-# It does nothing when all is there. It does not install Go, Node.js or Rust.
+# It does nothing when all is there. It does not install Go, Node.js or Rust:
+# ../../scripts/check-tools.sh names the ones that are missing, first.
 set -euo pipefail
 app=$(cd "$(dirname "$0")/.." && pwd)
+"$app/../scripts/check-tools.sh"
 
 if [ "$(uname -s)" = Linux ]; then
     missing=()
@@ -25,6 +27,8 @@ if [ "$(uname -s)" = Linux ]; then
     fi
     if [ "${#missing[@]}" -gt 0 ]; then
         if command -v apt-get >/dev/null 2>&1; then
+            # A new computer can have old package lists: install fails without this.
+            update=(apt-get update)
             install=(apt-get install -y pkg-config build-essential libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev)
         elif command -v dnf >/dev/null 2>&1; then
             # No tray library here: RHEL has it in EPEL only, and the build
@@ -37,19 +41,20 @@ if [ "$(uname -s)" = Linux ]; then
         fi
         echo "The desktop app needs these, and they are not installed: ${missing[*]}"
         if [ "$(id -u)" = 0 ]; then
+            [ -z "${update+x}" ] || { echo "Running: ${update[*]}"; "${update[@]}"; }
             echo "Running: ${install[*]}"
             "${install[@]}"
         elif [ -t 0 ] || sudo -n true 2>/dev/null; then
+            [ -z "${update+x}" ] || { echo "Running: sudo ${update[*]}"; sudo "${update[@]}"; }
             echo "Running: sudo ${install[*]}"
             sudo "${install[@]}"
         else
-            echo "Run this, then build again: sudo ${install[*]}" >&2
+            echo "Run this, then build again: ${update+sudo ${update[*]} && }sudo ${install[*]}" >&2
             exit 1
         fi
     fi
 fi
 
-command -v npm >/dev/null 2>&1 || { echo "Node.js (npm) is not installed: see docs/development.md" >&2; exit 1; }
 # npm writes node_modules/.package-lock.json when it installs.
 if [ ! -f "$app/node_modules/.package-lock.json" ] || [ "$app/package-lock.json" -nt "$app/node_modules/.package-lock.json" ]; then
     echo "Installing the Node.js packages of package-lock.json (npm ci)"

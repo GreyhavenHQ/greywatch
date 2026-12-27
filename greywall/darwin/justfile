@@ -293,7 +293,7 @@ pkg: build (_panes config)
 pkg-local:
     #!/usr/bin/env bash
     set -euo pipefail
-    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY (security find-identity -v -p codesigning)}"
+    ../../scripts/need-signing-identity.sh {{team}}
     app_dir="$(cd ../../app && pwd)"
     (cd "$app_dir" && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && just build-signed)
     DESKTOP_APP="$app_dir/src-tauri/target/debug/bundle/macos/Greywatch.app" just pkg
@@ -390,7 +390,7 @@ run: build
 run-local:
     #!/usr/bin/env bash
     set -euo pipefail
-    : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY (security find-identity -v -p codesigning)}"
+    ../../scripts/need-signing-identity.sh {{team}}
     app_dir="$(cd ../../app && pwd)"
     (cd "$app_dir" && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && just build-signed)
     DESKTOP_APP="$app_dir/src-tauri/target/debug/bundle/macos/Greywatch.app" just run
