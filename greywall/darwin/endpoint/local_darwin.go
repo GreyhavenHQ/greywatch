@@ -287,7 +287,9 @@ func ingestAudit(ndjson []byte) {
 			}
 		case e.Reason == audit.BypassLearned && e.Code == bypass.CodeEnded:
 			// A retry showed that the program accepts interception again.
-			forgetLearned(e.Exe, e.Host)
+			// The event can come after the event of a new entry of the
+			// pair: that one stays (its time is not before the removal).
+			forgetLearned(e.Exe, e.Host, bypass.ParseEnded(e.Detail))
 		}
 		w.Audit(e)
 	}
@@ -306,10 +308,14 @@ func learnedFile() string {
 
 func persistLearned(e bypass.Entry) { writeLearned(e, false) }
 
-// forgetLearned removes an entry from the persisted learned bypass.
-func forgetLearned(exe, host string) { writeLearned(bypass.Entry{Exe: exe, Host: host}, true) }
+// forgetLearned removes an entry from the persisted learned bypass, when it
+// was learned before at (unix ms; 0: whenever).
+func forgetLearned(exe, host string, at int64) {
+	writeLearned(bypass.Entry{Exe: exe, Host: host, Since: at}, true)
+}
 
-// writeLearned merges e into the file, or removes e's (program, host).
+// writeLearned merges e into the file, or removes the entry of e's
+// (program, host) that was learned before e.Since.
 func writeLearned(e bypass.Entry, remove bool) {
 	p := learnedFile()
 	if p == "" || e.Exe == "" || e.Host == "" {
@@ -321,7 +327,7 @@ func writeLearned(e bypass.Entry, remove bool) {
 	}
 	var add []bypass.Entry
 	if remove {
-		have = bypass.Without(have, e.Exe, e.Host)
+		have = bypass.Without(have, e.Exe, e.Host, e.Since)
 	} else {
 		add = []bypass.Entry{e}
 	}

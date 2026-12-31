@@ -357,7 +357,7 @@ func TestLearnedBypassRetry(t *testing.T) {
 	// Its next retry is accepted: the entry ends.
 	e := state
 	e.Exe, e.Host, e.Since, e.Retry = key, host, time.Now().Add(-time.Hour).UnixMilli(), time.Now().Add(-time.Minute).UnixMilli()
-	l.Remove(key, host) // as after a restart: the idle time starts again
+	l.Load(nil, time.Now()) // as after a restart: the idle time starts again
 	l.Load([]bypass.Entry{e}, time.Now())
 	if b, retry = learnedCheck(localUID, id, true, host, 0); b || retry == 0 {
 		t.Fatalf("no second retry: bypassed %v retry %v", b, retry)

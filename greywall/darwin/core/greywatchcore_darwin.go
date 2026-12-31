@@ -493,16 +493,18 @@ func (fs *flowState) connectAndRelay(token []byte) {
 	ld := fs.resolveLocal(host)
 
 	if proxyEngine != nil {
-		willMITM := fs.shouldMITM(host, proto)
 		// The local layer's rules. A deny refuses the flow: the
 		// upstream connection closes with no byte sent, so the client gets
 		// the accept-then-close TLS EOF. closeAndNotify emits the single
 		// close net event (via emitOnce), tagged with the cached verdict.
+		// Before the MITM gate: a denied flow must not take the retry of a
+		// learned bypass (it gives no result).
 		if ld.Block {
 			logf(catProfile, "deny (local profile %q) -> %s", ld.ProfileID, host)
 			fs.closeAndNotify()
 			return
 		}
+		willMITM := fs.shouldMITM(host, proto)
 		// A request-level rule can only be evaluated on an intercepted flow.
 		// When the profile has one but this flow won't be intercepted
 		// (bypassed host, MITM off), the rule is unenforceable: fail open

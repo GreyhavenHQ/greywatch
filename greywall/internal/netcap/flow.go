@@ -175,11 +175,13 @@ func (f *flow) serve() {
 	f.logFlowEvent(host, proto)
 	// The owner's local layer and its verdict.
 	ld := f.localDecision(id, host)
-	willMITM := f.shouldMITM(id, resolved, host, proto, complete, ld)
+	// Before the MITM gate: a denied flow must not take the retry of a
+	// learned bypass (it gives no result).
 	if ld.Block {
 		logx.Logf(logx.Profile, "deny (local profile %q) -> %s", ld.ProfileID, host)
 		return // close emits the net event with the local deny; no upstream dialed
 	}
+	willMITM := f.shouldMITM(id, resolved, host, proto, complete, ld)
 	if !willMITM && ld.NeedsMITM {
 		if ld.Strict && ld.Enforce {
 			ld.Block, ld.Result = true, engine.ResultDeny

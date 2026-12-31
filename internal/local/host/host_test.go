@@ -135,6 +135,45 @@ func TestUsersLearnedBypass(t *testing.T) {
 	}
 }
 
+// A removal that comes after a new entry of the pair was stored keeps the
+// new entry.
+func TestUsersForgetLearned(t *testing.T) {
+	u := &User{Dir: t.TempDir()}
+	now := time.Now()
+	old := bypass.Entry{Exe: "deb:app", Host: "ai.test", Since: now.Add(-time.Hour).UnixMilli(), Reason: audit.ClientAlert}
+	if err := u.Learn(old); err != nil {
+		t.Fatal(err)
+	}
+	ended := now.Add(-time.Minute).UnixMilli()
+	// In order: the removal, then the new entry.
+	if err := u.Forget("deb:app", "ai.test", ended); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.LearnedEntries(); len(got) != 0 {
+		t.Fatalf("the ended entry stays: %+v", got)
+	}
+	// Out of order: the new entry (learned at the time of the removal or
+	// after it) is stored first.
+	for _, since := range []int64{ended, now.UnixMilli()} {
+		if err := u.Learn(old); err != nil {
+			t.Fatal(err)
+		}
+		repl := bypass.Entry{Exe: "deb:app", Host: "ai.test", Since: since, Reason: audit.ClientAlert}
+		if err := u.Learn(repl); err != nil {
+			t.Fatal(err)
+		}
+		if err := u.Forget("deb:app", "ai.test", ended); err != nil {
+			t.Fatal(err)
+		}
+		if got := u.LearnedEntries(); len(got) != 1 || got[0].Since != since {
+			t.Fatalf("the new entry (since %d) is gone: %+v", since, got)
+		}
+		if err := u.Forget("deb:app", "ai.test", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestParseUIDRange(t *testing.T) {
 	for in, want := range map[string][2]uint32{
 		"":                              {DefaultUIDMin, DefaultUIDMax},

@@ -295,12 +295,13 @@ func onTLSAccepted(uid uint32, id engine.Identity, verified bool, host string, p
 	if layer == nil {
 		return
 	}
-	e, ok := learnedFor(uid).Accepted(bypass.Program(id, verified), host, time.Now(), func() bool { return hasCertVars(pid) }, pid, retry)
+	now := time.Now()
+	e, ok := learnedFor(uid).Accepted(bypass.Program(id, verified), host, now, func() bool { return hasCertVars(pid) }, pid, retry)
 	if ok {
 		logf(catCore, "learned bypass of %s for %s ended: the program accepted interception", e.Exe, host)
 		auditBuf.Add(audit.Event{
 			Reason: audit.BypassLearned, Profile: layer.ProfileID(id), Exe: e.Exe, Host: host,
-			Code: bypass.CodeEnded, Detail: bypass.EndedDetail,
+			Code: bypass.CodeEnded, Detail: bypass.EndedAt(now),
 		})
 	}
 }

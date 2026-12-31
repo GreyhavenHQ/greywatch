@@ -57,9 +57,14 @@ const (
 	// none to that host for this long (the start of new work, not a
 	// connection in a burst of them).
 	RetryIdle = 30 * time.Second
+	// RetryOverdue: a program that is never idle for RetryIdle (an agent in
+	// a loop) would never be retried. A retry that is due for this long
+	// takes the next connection, idle or not.
+	RetryOverdue = 10 * time.Minute
 	// RetryTimeout: a retry with no result after this long (the connection
-	// sent nothing and failed in no way that says something) is over; the
-	// next one comes after RetryAfter[0].
+	// sent nothing and failed in no way that says something) is over: a
+	// result that comes later is not its result, and the next retry is due
+	// RetryAfter[0] after this time (Learned.expire).
 	RetryTimeout = time.Minute
 )
 
@@ -232,6 +237,22 @@ func ParseDetail(d string) Entry {
 // CodeEnded on bypass_learned).
 const EndedDetail = "ended: the program accepted interception again"
 
+// EndedAt is EndedDetail with the time the entry was removed (unix ms);
+// ParseEnded reads it (0: the detail has none). Who removes the stored
+// entry needs it: a stored entry that was learned at or after that time is
+// a new one (Without).
+func EndedAt(at time.Time) string { return fmt.Sprintf("%s [at %d]", EndedDetail, at.UnixMilli()) }
+
+func ParseEnded(d string) int64 {
+	var at int64
+	if i := strings.LastIndex(d, " [at "); i >= 0 && strings.HasSuffix(d, "]") {
+		if _, err := fmt.Sscanf(d[i:], " [at %d]", &at); err != nil {
+			return 0
+		}
+	}
+	return at
+}
+
 // Codes of a bypass_learned audit event that changes the learned set (code
 // 0: a flow that was relayed because of an entry).
 const (
@@ -297,6 +318,25 @@ func (l *Learned) stop(k key) {
 	}
 }
 
+// expire ends the retry under way of k when it has no result RetryTimeout
+// after its start: that is not a failure of the program. The next retry is
+// due RetryAfter[0] after the timeout, whenever this is called (the next
+// connection can be much later). It also ends a row of weak failures.
+// l.mu is held.
+func (l *Learned) expire(k key, now time.Time) {
+	r, ok := l.run[k]
+	if !ok || r.retrying.IsZero() || now.Sub(r.retrying) < RetryTimeout {
+		return
+	}
+	over := r.retrying.Add(RetryTimeout)
+	r.retrying, r.id, r.weak = time.Time{}, 0, 0
+	l.run[k] = r
+	if e, ok := l.entries[k]; ok {
+		e.Retry = over.Add(retryAfter(0)).UnixMilli()
+		l.entries[k] = e
+	}
+}
+
 // Has reports whether (exe, host) is bypassed now.
 func (l *Learned) Has(exe, host string, now time.Time) bool {
 	return l.Applies(exe, host, now, nil)
@@ -311,6 +351,7 @@ func (l *Learned) Applies(exe, host string, now time.Time, hasVars func() bool) 
 	e, ok := l.entries[key{exe, host}]
 	if ok && now.Sub(time.UnixMilli(e.Since)) > TTL {
 		delete(l.entries, key{exe, host})
+		delete(l.run, key{exe, host})
 		ok = false
 	}
 	l.mu.Unlock()
@@ -346,25 +387,18 @@ func (l *Learned) Check(exe, host string, now time.Time, hasVars func() bool) (b
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	k := key{exe, host}
-	e, ok := l.entries[k]
-	if !ok {
+	if _, ok := l.entries[k]; !ok {
 		return false, 0 // removed since Applies
 	}
 	if l.run == nil {
 		l.run = map[key]runState{}
 	}
-	r := l.run[k]
+	l.expire(k, now)
+	e, r := l.entries[k], l.run[k]
 	idle := r.last.IsZero() || now.Sub(r.last) >= RetryIdle
 	r.last = now
-	if !r.retrying.IsZero() && now.Sub(r.retrying) >= RetryTimeout {
-		// No result: not a failure of the program. Try again later. It
-		// also ends a row of weak failures.
-		r.retrying, r.id, r.weak = time.Time{}, 0, 0
-		e.Retry = now.Add(retryAfter(0)).UnixMilli()
-		l.entries[k] = e
-	}
 	due, can := l.retryDue(e)
-	if can && idle && r.retrying.IsZero() && !now.Before(due) {
+	if can && r.retrying.IsZero() && !now.Before(due) && (idle || now.Sub(due) >= RetryOverdue) {
 		l.seq++
 		r.retrying, r.id = now, l.seq
 		l.run[k] = r
@@ -411,6 +445,7 @@ func (l *Learned) Accepted(exe, host string, now time.Time, hasVars func() bool,
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.expire(k, now)
 	e, ok := l.entries[k]
 	if r := l.run[k]; !ok || r.retrying.IsZero() || r.id != retry {
 		return Entry{}, false
@@ -448,6 +483,7 @@ func (l *Learned) Retried(exe, host string, f Failure, now time.Time, retry uint
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	k := key{exe, host}
+	l.expire(k, now)
 	e, ok := l.entries[k]
 	r := l.run[k]
 	if !ok || retry == 0 || r.retrying.IsZero() || r.id != retry {
@@ -478,14 +514,6 @@ func (l *Learned) Retried(exe, host string, f Failure, now time.Time, retry uint
 	l.run[k] = r
 	l.entries[k] = e
 	return e, true, changed
-}
-
-// Remove drops an entry (the host's file follows the proxy's set).
-func (l *Learned) Remove(exe, host string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.entries, key{exe, host})
-	delete(l.run, key{exe, host})
 }
 
 // Strike records a failure; it returns the new entry when this strike
@@ -605,9 +633,12 @@ func (l *Learned) Load(entries []Entry, now time.Time) {
 			l.entries[key{e.Exe, e.Host}] = e
 		}
 	}
-	// A retry tests the entry that was there when it started.
+	// A retry tests the entry that was there when it started; an entry
+	// that is gone keeps no state.
 	for k := range l.run {
-		if e, ok := l.entries[k]; !ok || e.Since != old[k].Since {
+		if e, ok := l.entries[k]; !ok {
+			delete(l.run, k)
+		} else if e.Since != old[k].Since {
 			l.stop(k)
 		}
 	}
@@ -632,11 +663,13 @@ func Merge(have []Entry, add []Entry, now time.Time) []Entry {
 	return out
 }
 
-// Without is entries without the entry of (exe, host).
-func Without(entries []Entry, exe, host string) []Entry {
+// Without is entries without the entry of (exe, host) that was learned
+// before before (unix ms; 0: whenever). A removal can come after a new
+// entry of the pair was learned and stored: that one stays.
+func Without(entries []Entry, exe, host string, before int64) []Entry {
 	out := make([]Entry, 0, len(entries))
 	for _, e := range entries {
-		if e.Exe != exe || e.Host != host {
+		if e.Exe != exe || e.Host != host || (before > 0 && e.Since >= before) {
 			out = append(out, e)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -244,6 +245,29 @@ func TestRetrySchedule(t *testing.T) {
 	if b, r := check("ai.test", at+RetryIdle+time.Second); !b || r != 0 {
 		t.Fatal("two retries at a time")
 	}
+	// A program that is never idle: the retry takes a connection when it
+	// is due for RetryOverdue.
+	l3 := &Learned{RetryHost: aiHost}
+	learn(t, l3, "/codex", "ai.test", t0)
+	for d := time.Duration(0); d < RetryAfter[0]+RetryOverdue; d += RetryIdle / 2 {
+		if b, r := l3.Check("/codex", "ai.test", t0.Add(d), nil); !b || r != 0 {
+			t.Fatalf("a busy program was retried %v after learning", d)
+		}
+	}
+	if b, r := l3.Check("/codex", "ai.test", t0.Add(RetryAfter[0]+RetryOverdue), nil); b || r == 0 {
+		t.Fatal("a busy program is never retried")
+	}
+	// An entry that ended by age, or that a load dropped, keeps no state.
+	l4 := &Learned{RetryHost: aiHost}
+	learn(t, l4, "/codex", "ai.test", t0)
+	learn(t, l4, "/codex", "ai2.test", t0)
+	l4.Check("/codex", "ai.test", t0.Add(time.Minute), nil)
+	l4.Check("/codex", "ai2.test", t0.Add(time.Minute), nil)
+	l4.Applies("/codex", "ai.test", t0.Add(TTL+time.Minute), nil)
+	l4.Load(nil, t0.Add(2*time.Minute))
+	if len(l4.run) != 0 {
+		t.Fatalf("state of ended entries stays: %v", l4.run)
+	}
 	// A host that is no retry host is never retried.
 	if b, r := check("other.test", 3*24*time.Hour); !b || r != 0 {
 		t.Fatal("retried a host that is not a retry host")
@@ -350,6 +374,54 @@ func TestRetryNoResult(t *testing.T) {
 	}
 }
 
+// The retry timeout does not need another connection: a result that comes
+// after it is not the retry's result, and the next retry is due
+// RetryAfter[0] after the timeout, also when the next connection is much
+// later.
+func TestRetryTimeoutIsExact(t *testing.T) {
+	t0 := time.Now()
+	start := t0.Add(RetryAfter[0])
+	late := start.Add(10 * time.Minute)
+	open := func() (*Learned, uint64) {
+		l := &Learned{RetryHost: aiHost}
+		learn(t, l, "/codex", "ai.test", t0)
+		_, id := l.Check("/codex", "ai.test", start, nil)
+		if id == 0 {
+			t.Fatal("no retry")
+		}
+		return l, id
+	}
+	due := start.Add(RetryTimeout + RetryAfter[0]).UnixMilli()
+
+	l, id := open()
+	if _, ok := l.Accepted("/codex", "ai.test", late, nil, 1, id); ok || !l.Has("/codex", "ai.test", late) {
+		t.Fatal("an acceptance after the timeout removed the entry")
+	}
+	if e := l.entries[key{"/codex", "ai.test"}]; e.Retry != due || e.Tries != 0 {
+		t.Fatalf("after a late acceptance: %+v, want retry at %d", e, due)
+	}
+
+	l, id = open()
+	if e, retried, changed := l.Retried("/codex", "ai.test", rejected, late, id); retried || changed {
+		t.Fatalf("a refusal after the timeout counted: %+v", e)
+	}
+	if e := l.entries[key{"/codex", "ai.test"}]; e.Retry != due || e.Tries != 0 || e.Since != t0.UnixMilli() {
+		t.Fatalf("after a late refusal: %+v, want retry at %d", e, due)
+	}
+
+	// A result just before the timeout is the retry's.
+	l, id = open()
+	if _, ok := l.Accepted("/codex", "ai.test", start.Add(RetryTimeout-time.Second), nil, 1, id); !ok {
+		t.Fatal("an acceptance before the timeout did not count")
+	}
+
+	// The next connection comes a day later: it is the retry.
+	l, _ = open()
+	if b, r := l.Check("/codex", "ai.test", start.Add(24*time.Hour), nil); b || r == 0 {
+		t.Fatalf("a connection long after a retry without a result is no retry: bypassed %v", b)
+	}
+}
+
 // An entry learned before retries existed has no retry time: it is due
 // RetryAfter[0] after it was learned. A client-certificate entry is never
 // retried.
@@ -387,8 +459,19 @@ func TestMergeRetryState(t *testing.T) {
 		t.Fatalf("Add = %+v", got)
 	}
 	other := Entry{Exe: "/py", Host: "ai.test", Since: since, Reason: audit.ClientAlert}
-	if got := Without([]Entry{a, other}, "/codex", "ai.test"); len(got) != 1 || got[0] != other {
+	if got := Without([]Entry{a, other}, "/codex", "ai.test", 0); len(got) != 1 || got[0] != other {
 		t.Fatalf("Without = %+v", got)
+	}
+	// A removal that comes late keeps an entry learned at or after it.
+	if got := Without([]Entry{a, other}, "/codex", "ai.test", a.Since+1); len(got) != 1 || got[0] != other {
+		t.Fatalf("Without an older entry = %+v", got)
+	}
+	if got := Without([]Entry{a, other}, "/codex", "ai.test", a.Since); len(got) != 2 {
+		t.Fatalf("Without removed a newer entry: %+v", got)
+	}
+	at := time.UnixMilli(a.Since)
+	if got := ParseEnded(EndedAt(at)); got != a.Since || ParseEnded(EndedDetail) != 0 || !strings.HasPrefix(EndedAt(at), EndedDetail) {
+		t.Fatalf("ParseEnded = %d", got)
 	}
 }
 

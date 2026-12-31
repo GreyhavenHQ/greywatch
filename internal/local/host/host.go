@@ -93,11 +93,13 @@ func (u *User) Learn(e bypass.Entry) error {
 }
 
 // Forget removes the entry of (exe, host) from the persisted learned
-// bypass: a retry showed that the program accepts interception again.
-func (u *User) Forget(exe, host string) error {
+// bypass: a retry showed at at (unix ms) that the program accepts
+// interception again. An entry learned at or after at is a new one and
+// stays (the call can come after it was stored).
+func (u *User) Forget(exe, host string, at int64) error {
 	u.learnMu.Lock()
 	defer u.learnMu.Unlock()
-	out, err := json.Marshal(bypass.Merge(bypass.Without(u.readLearned(), exe, host), nil, time.Now()))
+	out, err := json.Marshal(bypass.Merge(bypass.Without(u.readLearned(), exe, host, at), nil, time.Now()))
 	if err != nil {
 		return err
 	}

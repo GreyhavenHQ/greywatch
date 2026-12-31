@@ -200,8 +200,9 @@ type LocalBypass struct {
 	// program rejected (persist it). It must not block.
 	OnRetried func(uid uint32, e bypass.Entry)
 	// OnEnded is called when a retry removed an entry: the program accepts
-	// interception again (remove it from the file). It must not block.
-	OnEnded func(uid uint32, e bypass.Entry)
+	// interception again, at at (unix ms). Remove it from the file, but not
+	// an entry learned at or after at. It must not block.
+	OnEnded func(uid uint32, e bypass.Entry, at int64)
 }
 
 // SetLocalBypass installs the learned bypass.
@@ -300,14 +301,15 @@ func (f *flow) onTLSAccepted(id engine.Identity, host string) {
 	f.mu.Lock()
 	pid := f.pid
 	f.mu.Unlock()
-	e, ok := l.Accepted(bypass.Program(id, false), host, time.Now(), f.hasVars(b), pid, retry)
+	now := time.Now()
+	e, ok := l.Accepted(bypass.Program(id, false), host, now, f.hasVars(b), pid, retry)
 	if !ok {
 		return
 	}
 	logx.Logf(logx.Core, "flow %d: learned MITM bypass for %s -> %s ended: the program accepted interception", f.id, e.Exe, e.Host)
-	f.audit(audit.BypassLearned, id, host, bypass.CodeEnded, bypass.EndedDetail)
+	f.audit(audit.BypassLearned, id, host, bypass.CodeEnded, bypass.EndedAt(now))
 	if b.OnEnded != nil {
-		b.OnEnded(uid, e)
+		b.OnEnded(uid, e, now.UnixMilli())
 	}
 }
 
