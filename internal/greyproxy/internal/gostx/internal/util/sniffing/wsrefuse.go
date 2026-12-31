@@ -66,7 +66,9 @@ func (h *Sniffer) refuseUpgrade(ctx context.Context, rw io.Writer, req *http.Req
 		ProtoMinor: req.ProtoMinor,
 		Header: http.Header{
 			"Content-Type": {"text/plain; charset=utf-8"},
-			"Connection":   {"close"},
+			// RFC 9110 7.8: an answer with Upgrade has the Upgrade
+			// connection option too.
+			"Connection": {"Upgrade, close"},
 			// RFC 9110 15.5.22: a 426 names the protocol to use.
 			"Upgrade":             {"HTTP/1.1"},
 			"X-Greywatch-Refused": {"websocket"},

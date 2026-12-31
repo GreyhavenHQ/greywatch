@@ -5,10 +5,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	xio "github.com/GreyhavenHQ/greywatch/internal/greyproxy/internal/gostx/internal/io"
 	xrecorder "github.com/GreyhavenHQ/greywatch/internal/greyproxy/internal/gostx/recorder"
 )
 
@@ -72,6 +76,10 @@ func TestRefuseUpgradeOneWrite(t *testing.T) {
 	if w.n != 1 {
 		t.Fatalf("%d writes, want 1", w.n)
 	}
+	// ReadResponse removes a Connection header that has close.
+	if raw := w.String(); !strings.Contains(raw, "\r\nConnection: Upgrade, close\r\n") {
+		t.Fatalf("no Upgrade connection option:\n%s", raw)
+	}
 	resp, err := http.ReadResponse(bufio.NewReader(&w.Buffer), req)
 	if err != nil || resp.StatusCode != http.StatusUpgradeRequired {
 		t.Fatalf("answer: %v %v", resp, err)
@@ -84,5 +92,26 @@ func TestRefuseUpgradeOneWrite(t *testing.T) {
 	}
 	if ro.HTTP.StatusCode != http.StatusUpgradeRequired {
 		t.Fatalf("handler record status = %d", ro.HTTP.StatusCode)
+	}
+}
+
+// A refused request that names a body and does not send it: the drain ends
+// at its time limit. The round trip gets the connection in this wrapper,
+// which had no read deadline to set.
+func TestDrainDeniedTimeLimit(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	defer server.Close()
+	br := bufio.NewReader(server)
+	rw := xio.NewReadWriteCloser(br, server, server)
+	done := make(chan struct{})
+	go func() {
+		drainDenied(rw, io.NopCloser(io.LimitReader(br, 10)))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(denyDrainTime + 3*time.Second):
+		t.Fatal("the drain did not end at its time limit")
 	}
 }
