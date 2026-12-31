@@ -79,7 +79,7 @@ The list of reasons is fixed. A reason has the same meaning on each computer and
 | Reason | Meaning |
 |---|---|
 | `bypass_static` | The host is on the built-in bypass list. The connection is recorded, its content is not. |
-| `bypass_learned` | The host is on the learned bypass list: the program refused the Greywatch certificate before. |
+| `bypass_learned` | The host is on the learned bypass list: the program refused the Greywatch certificate before. For an AI host, Greywatch tests the program again: 5 minutes after it learned the entry, then after longer times (at most one day), on the first connection after 30 seconds without one. If the program has no such pause for 10 minutes, the test takes the next connection. If the program accepts the certificate, the entry is removed (detail `ended: …`). If it refuses again, only that one connection fails, and the detail shows the number of refused tests and the time of the next one. A program that always refuses thus loses one connection at each test. |
 | `no_ca` | A profile wants the bodies, but interception is off (there is no trusted Greywatch certificate authority). |
 | `ca_untrusted` | The runtime of the program does not trust the Greywatch certificate authority. |
 | `ca_env_conflict` | macOS: Greywatch did not set the certificate variables of the session, because one of them has a different value. |

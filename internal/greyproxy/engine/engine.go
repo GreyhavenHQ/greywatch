@@ -62,6 +62,9 @@ type Flow struct {
 	// OnTLSFailure is called when the MITM's client-side
 	// ("client") or upstream ("upstream") handshake fails, with the error.
 	OnTLSFailure func(side string, err error)
+	// OnTLSAccepted is called when the client accepted the MITM leaf: it
+	// sent data on the intercepted connection. At most once.
+	OnTLSAccepted func()
 	// OnTLSInfo is called once the MITM's upstream
 	// handshake succeeded, with its key exchange and the app's offer.
 	OnTLSInfo func(*endpointwire.TLSInfo)

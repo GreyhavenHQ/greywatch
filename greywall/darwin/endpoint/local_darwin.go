@@ -274,11 +274,22 @@ func ingestAudit(ndjson []byte) {
 			endpointLogf("audit ingest: skipping unparseable line: %v", err)
 			continue
 		}
-		if e.Reason == audit.BypassLearned && e.Code == 1 {
-			reason, vars := bypass.ParseDetail(e.Detail)
-			persistLearned(bypass.Entry{Exe: e.Exe, Host: e.Host, Since: e.TS, Reason: reason, Vars: vars})
-			// Tell the desktop app.
-			postNotice(api.Notice{TS: e.TS, Kind: "bypass_learned", Exe: e.Exe, Host: e.Host, Reason: string(reason), Vars: vars})
+		switch {
+		case e.Reason == audit.BypassLearned && (e.Code == bypass.CodeLearned || e.Code == bypass.CodeRetried):
+			// A new entry, or an entry after a retry that the program
+			// rejected (learned again as of then).
+			le := bypass.ParseDetail(e.Detail)
+			le.Exe, le.Host, le.Since = e.Exe, e.Host, e.TS
+			persistLearned(le)
+			if e.Code == bypass.CodeLearned {
+				// Tell the desktop app (not after each rejected retry).
+				postNotice(api.Notice{TS: e.TS, Kind: "bypass_learned", Exe: e.Exe, Host: e.Host, Reason: string(le.Reason), Vars: le.Vars})
+			}
+		case e.Reason == audit.BypassLearned && e.Code == bypass.CodeEnded:
+			// A retry showed that the program accepts interception again.
+			// The event can come after the event of a new entry of the
+			// pair: that one stays (its time is not before the removal).
+			forgetLearned(e.Exe, e.Host, bypass.ParseEnded(e.Detail))
 		}
 		w.Audit(e)
 	}
@@ -295,7 +306,17 @@ func learnedFile() string {
 	return filepath.Join(localStoreDir, "learned-bypass.json")
 }
 
-func persistLearned(e bypass.Entry) {
+func persistLearned(e bypass.Entry) { writeLearned(e, false) }
+
+// forgetLearned removes an entry from the persisted learned bypass, when it
+// was learned before at (unix ms; 0: whenever).
+func forgetLearned(exe, host string, at int64) {
+	writeLearned(bypass.Entry{Exe: exe, Host: host, Since: at}, true)
+}
+
+// writeLearned merges e into the file, or removes the entry of e's
+// (program, host) that was learned before e.Since.
+func writeLearned(e bypass.Entry, remove bool) {
 	p := learnedFile()
 	if p == "" || e.Exe == "" || e.Host == "" {
 		return
@@ -304,7 +325,13 @@ func persistLearned(e bypass.Entry) {
 	if b, err := os.ReadFile(p); err == nil { //nolint:gosec // the store's own file
 		_ = json.Unmarshal(b, &have)
 	}
-	out, err := json.Marshal(bypass.Merge(have, []bypass.Entry{e}, time.Now()))
+	var add []bypass.Entry
+	if remove {
+		have = bypass.Without(have, e.Exe, e.Host, e.Since)
+	} else {
+		add = []bypass.Entry{e}
+	}
+	out, err := json.Marshal(bypass.Merge(have, add, time.Now()))
 	if err != nil {
 		return
 	}

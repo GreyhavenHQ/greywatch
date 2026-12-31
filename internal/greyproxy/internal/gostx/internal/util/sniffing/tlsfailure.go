@@ -25,6 +25,18 @@ func WithTLSFailureHook(ctx context.Context, hook TLSFailureHook) context.Contex
 	return context.WithValue(ctx, tlsFailureKey{}, hook)
 }
 
+type tlsAcceptedKey struct{}
+
+// TLSAcceptedHook is told that the client accepted the MITM leaf: after the
+// handshake it sent data on the decrypted connection. At most once per
+// connection.
+type TLSAcceptedHook func()
+
+// WithTLSAcceptedHook returns ctx carrying hook.
+func WithTLSAcceptedHook(ctx context.Context, hook TLSAcceptedHook) context.Context {
+	return context.WithValue(ctx, tlsAcceptedKey{}, hook)
+}
+
 // silentCloseWindow: a client that closes or resets the connection this soon
 // after a successful MITM handshake, without sending one byte, is reported
 // as a client-side failure. Some clients check the certificate only after
@@ -37,7 +49,9 @@ const silentCloseWindow = time.Second
 // handshake: when its first read ends the connection (EOF or reset) with no
 // data within silentCloseWindow, the hook is told (side "client").
 func watchFirstRead(ctx context.Context, conn net.Conn) net.Conn {
-	if h, ok := ctx.Value(tlsFailureKey{}).(TLSFailureHook); !ok || h == nil {
+	_, fail := ctx.Value(tlsFailureKey{}).(TLSFailureHook)
+	_, accepted := ctx.Value(tlsAcceptedKey{}).(TLSAcceptedHook)
+	if !fail && !accepted {
 		return conn
 	}
 	return &firstReadConn{Conn: conn, ctx: ctx, start: time.Now()}
@@ -57,6 +71,11 @@ func (c *firstReadConn) Read(b []byte) (int, error) {
 		closed := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET)
 		if n == 0 && closed && time.Since(c.start) < silentCloseWindow {
 			reportTLSFailure(c.ctx, "client", fmt.Errorf("client closed the connection right after the MITM handshake, before any request: %w", err))
+		}
+		if n > 0 {
+			if h, ok := c.ctx.Value(tlsAcceptedKey{}).(TLSAcceptedHook); ok && h != nil {
+				h()
+			}
 		}
 	}
 	return n, err

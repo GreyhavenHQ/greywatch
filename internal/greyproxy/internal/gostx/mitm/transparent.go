@@ -514,6 +514,15 @@ func WithTLSFailureHook(ctx context.Context, hook TLSFailureHook) context.Contex
 	return sniffing.WithTLSFailureHook(ctx, hook)
 }
 
+// TLSAcceptedHook reports that the client of an intercepted connection
+// accepted the MITM leaf (it sent data after the handshake).
+type TLSAcceptedHook = sniffing.TLSAcceptedHook
+
+// WithTLSAcceptedHook returns ctx carrying hook; HandleTLS calls it.
+func WithTLSAcceptedHook(ctx context.Context, hook TLSAcceptedHook) context.Context {
+	return sniffing.WithTLSAcceptedHook(ctx, hook)
+}
+
 // TLSInfoHook receives the key exchange of an intercepted connection's
 // upstream handshake.
 type TLSInfoHook = sniffing.TLSInfoHook

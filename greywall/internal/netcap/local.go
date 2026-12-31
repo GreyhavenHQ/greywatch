@@ -196,6 +196,13 @@ type LocalBypass struct {
 	// OnLearned is called once per newly learned entry (persist it, tell
 	// the user). It must not block.
 	OnLearned func(uid uint32, e bypass.Entry)
+	// OnRetried is called with an entry's new state after a retry that the
+	// program rejected (persist it). It must not block.
+	OnRetried func(uid uint32, e bypass.Entry)
+	// OnEnded is called when a retry removed an entry: the program accepts
+	// interception again, at at (unix ms). Remove it from the file, but not
+	// an entry learned at or after at. It must not block.
+	OnEnded func(uid uint32, e bypass.Entry, at int64)
 }
 
 // SetLocalBypass installs the learned bypass.
@@ -266,13 +273,44 @@ func (f *flow) learnedBypass(id engine.Identity, host string) bool {
 		return false
 	}
 	l, b, _ := f.learned()
+	if l == nil {
+		return false
+	}
 	// Keyed by path and script, not by a
-	// signing ID (bypass.Program).
-	if l == nil || !l.Applies(bypass.Program(id, false), host, time.Now(), f.hasVars(b)) {
+	// signing ID (bypass.Program). From time to time one flow of an entry
+	// is intercepted again, to test the entry (bypass.Learned.Check); its
+	// result goes to onTLSAccepted or onTLSFailure.
+	bypassed, retry := l.Check(bypass.Program(id, false), host, time.Now(), f.hasVars(b))
+	if !bypassed {
+		f.bypassRetry.Store(retry)
 		return false
 	}
 	f.audit(audit.BypassLearned, id, host, 0, "host on the learned bypass list")
 	return true
+}
+
+// onTLSAccepted records that the flow's program accepted the leaf (a bare
+// close of its next connections is then no rejection: bypass.AcceptedFor),
+// and ends the learned bypass that the flow was a retry of.
+func (f *flow) onTLSAccepted(id engine.Identity, host string) {
+	retry := f.bypassRetry.Swap(0)
+	l, b, uid := f.learned()
+	if l == nil {
+		return
+	}
+	f.mu.Lock()
+	pid := f.pid
+	f.mu.Unlock()
+	now := time.Now()
+	e, ok := l.Accepted(bypass.Program(id, false), host, now, f.hasVars(b), pid, retry)
+	if !ok {
+		return
+	}
+	logx.Logf(logx.Core, "flow %d: learned MITM bypass for %s -> %s ended: the program accepted interception", f.id, e.Exe, e.Host)
+	f.audit(audit.BypassLearned, id, host, bypass.CodeEnded, bypass.EndedAt(now))
+	if b.OnEnded != nil {
+		b.OnEnded(uid, e, now.UnixMilli())
+	}
 }
 
 // onTLSFailure audits a failed MITM handshake and learns the bypass when the
@@ -289,12 +327,27 @@ func (f *flow) onTLSFailure(id engine.Identity, host string, side string, err er
 	if has := f.hasVars(b); has != nil && fl.Strikes > 0 {
 		fl.Vars = has()
 	}
+	// The flow was a retry of a learned entry: the entry stays. One result
+	// per retry.
+	if retry := f.bypassRetry.Swap(0); retry != 0 {
+		if e, retried, changed := l.Retried(bypass.Program(id, false), host, fl, time.Now(), retry); retried {
+			if changed {
+				logx.Logf(logx.Core, "flow %d: retry of the learned MITM bypass for %s -> %s failed (%s, %d rejected)",
+					f.id, e.Exe, e.Host, e.Reason, e.Tries)
+				f.audit(audit.BypassLearned, id, host, bypass.CodeRetried, e.Detail())
+				if b.OnRetried != nil {
+					b.OnRetried(uid, e)
+				}
+			}
+			return
+		}
+	}
 	e, ok := l.Strike(bypass.Program(id, false), host, fl, time.Now())
 	if !ok {
 		return
 	}
 	logx.Logf(logx.Core, "flow %d: learned MITM bypass for %s -> %s (%s)", f.id, e.Exe, e.Host, e.Reason)
-	f.audit(audit.BypassLearned, id, host, 1, e.Detail())
+	f.audit(audit.BypassLearned, id, host, bypass.CodeLearned, e.Detail())
 	if b.OnLearned != nil {
 		b.OnLearned(uid, e)
 	}
