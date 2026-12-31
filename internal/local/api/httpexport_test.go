@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -92,6 +94,33 @@ func TestHTTPExport(t *testing.T) {
 	}
 	if code, body := e.do(t, "GET", "/v1/http/export?exe=nobody", nil); code != 404 || !strings.Contains(string(body), "nothing_to_export") {
 		t.Errorf("no match: %d %s", code, body)
+	}
+}
+
+// A compressed body that the decoder cuts is not shown as whole.
+func TestHTTPExportMarksACutDecode(t *testing.T) {
+	e := newEnv(t, nil)
+	var z bytes.Buffer
+	w := gzip.NewWriter(&z)
+	_, _ = w.Write(bytes.Repeat([]byte("a"), 9<<20))
+	_ = w.Close()
+	gz := map[string][]string{"Content-Encoding": {"gzip"}}
+	var small bytes.Buffer
+	w = gzip.NewWriter(&small)
+	_, _ = w.Write([]byte("whole"))
+	_ = w.Close()
+	if err := e.st.Write(&store.Batch{HTTP: []store.HTTPRow{
+		exportRow(1, "node", "r1", &store.HTTPContent{RequestHeaders: gz, RequestBody: small.Bytes(), ResponseHeaders: gz, ResponseBody: small.Bytes()}),
+		exportRow(2, "node", "r2", &store.HTTPContent{RequestHeaders: gz, RequestBody: z.Bytes(), ResponseHeaders: gz, ResponseBody: z.Bytes()}),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got := getHAR(t, e, "")
+	if p, r := got[0].Request.PostData, got[0].Response.Content; len(p.Text) != 8<<20 || !p.Truncated || len(r.Text) != 8<<20 || !r.Truncated {
+		t.Errorf("cut: request %d bytes, _truncated %v; response %d bytes, _truncated %v", len(p.Text), p.Truncated, len(r.Text), r.Truncated)
+	}
+	if p, r := got[1].Request.PostData, got[1].Response.Content; p.Text != "whole" || p.Truncated || r.Text != "whole" || r.Truncated {
+		t.Errorf("whole: %+v %+v", p, r)
 	}
 }
 

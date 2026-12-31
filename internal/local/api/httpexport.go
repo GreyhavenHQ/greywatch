@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/GreyhavenHQ/greywatch/internal/local/httpbody"
 	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 )
 
@@ -38,8 +39,8 @@ type harPost struct {
 	// Encoding: "base64" when Text is not the body's own text. HAR has the
 	// field for a response only.
 	Encoding string `json:"_encoding,omitempty"`
-	// Truncated: the body was longer than the capture limit; Tail is its
-	// end, when that was kept (the middle was not).
+	// Truncated: the body was longer than the capture limit, or than the
+	// decoder's; Tail is its end, when that was kept (the middle was not).
 	Truncated    bool   `json:"_truncated,omitempty"`
 	Tail         string `json:"_tail,omitempty"`
 	TailEncoding string `json:"_tailEncoding,omitempty"`
@@ -97,7 +98,7 @@ type harEntry struct {
 
 const (
 	harHead = `{"log":{"version":"1.2","creator":{"name":"Greywatch","version":"1"},` +
-		`"comment":"Newest first. The values of credential headers are not recorded. A body with _truncated was longer than the capture limit.","entries":[`
+		`"comment":"Newest first. The values of credential headers are not recorded. A body with _truncated was longer than the capture limit, or than 8 MiB after decoding.","entries":[`
 	harFoot = "\n]}}\n"
 )
 
@@ -165,18 +166,21 @@ func harEntryOf(ev store.HTTPEvent, c *store.HTTPContent) harEntry {
 			}
 		}
 	}
+	// A decoded body can also end early: the decoder has a limit of its own.
+	reqCut := ev.ReqTruncated || httpbody.Partial(c.RequestEncoding)
+	respCut := ev.RespTruncated || httpbody.Partial(c.ResponseEncoding)
 	if len(c.RequestBody) > 0 {
-		p := &harPost{MimeType: http.Header(c.RequestHeaders).Get("Content-Type"), Params: []harName{}, Truncated: ev.ReqTruncated}
-		p.Text, p.Encoding = harText(c.RequestBody, ev.ReqTruncated, false)
+		p := &harPost{MimeType: http.Header(c.RequestHeaders).Get("Content-Type"), Params: []harName{}, Truncated: reqCut}
+		p.Text, p.Encoding = harText(c.RequestBody, reqCut, false)
 		if len(c.RequestBodyTail) > 0 {
 			p.Tail, p.TailEncoding = harText(c.RequestBodyTail, false, true)
 		}
 		e.Request.PostData = p
 	}
 	e.Response.Content = harContent{
-		Size: len(c.ResponseBody), MimeType: http.Header(c.ResponseHeaders).Get("Content-Type"), Truncated: ev.RespTruncated,
+		Size: len(c.ResponseBody), MimeType: http.Header(c.ResponseHeaders).Get("Content-Type"), Truncated: respCut,
 	}
-	e.Response.Content.Text, e.Response.Content.Encoding = harText(c.ResponseBody, ev.RespTruncated, false)
+	e.Response.Content.Text, e.Response.Content.Encoding = harText(c.ResponseBody, respCut, false)
 	// The size on the wire is not known for a cut body.
 	if ev.ReqTruncated {
 		e.Request.BodySize = -1

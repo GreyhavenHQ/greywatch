@@ -19,6 +19,7 @@ The file is `greywatch-traffic-….har` in your Downloads folder. HAR is a JSON 
 - Compressed bodies are decoded. A body that is not text is in base64.
 - `_program` and `_session` name the program and its process.
 - A body with `_truncated` was longer than the limit. Only its first part is there, and for a request also its end in `_tail`. To keep more, set **Settings → Body capture → Maximum body size** before you record.
+- A compressed body that is longer than 8 MiB after decoding also has `_truncated`. Only its first 8 MiB are there.
 - Greywatch does not record the values of credential headers (for example `Authorization`, cookies and API keys). They are missing, or `[redacted:…]` is in their place.
 
 **The file is not encrypted.** The bodies can hold personal data, prompts and passwords. Delete the file when you do not need it.
