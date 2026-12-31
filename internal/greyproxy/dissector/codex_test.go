@@ -272,6 +272,7 @@ func TestCodexExtract_TitleGenEphemeral(t *testing.T) {
 	}{
 		{"title generator", "gpt-5.4-mini", titleFmt, true},
 		{"title and one more required field", "gpt-5.5", summaryFmt, false},
+		{"title and one more field that is not required", "gpt-5.5", strings.Replace(summaryFmt, `"required":["title","summary"]`, `"required":["title"]`, 1), false},
 		{"guardian reviewer", "codex-auto-review", guardianFmt, false},
 		{"free-form chat turn", "gpt-5.5", `,"text":{"verbosity":"low"}`, false},
 		{"no text field", "gpt-5.5", ``, false},
