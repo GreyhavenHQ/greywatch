@@ -76,6 +76,19 @@ type setReadDeadline interface {
 	SetReadDeadline(t time.Time) error
 }
 
+// SetReadDeadline sets the deadline of the connection below (the closer,
+// else the writer). Without it a caller that limits a read by a deadline
+// (the drain of a refused request's body) waited with no limit.
+func (rwc *readWriteCloser) SetReadDeadline(t time.Time) error {
+	if v, _ := rwc.Closer.(setReadDeadline); v != nil {
+		return v.SetReadDeadline(t)
+	}
+	if v, _ := rwc.Writer.(setReadDeadline); v != nil {
+		return v.SetReadDeadline(t)
+	}
+	return ErrUnsupported
+}
+
 func SetReadDeadline(rw io.ReadWriter, t time.Time) error {
 	if v, _ := rw.(setReadDeadline); v != nil {
 		return v.SetReadDeadline(t)
