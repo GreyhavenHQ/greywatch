@@ -240,14 +240,13 @@ pub async fn save_traffic_export(
         return Err("query must be URL-encoded".into());
     }
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
-    let file = export_file(&dir, &name);
     // The unlock first, as a call of its own: it can ask the user.
     let r = call("POST", "/v1/open", None).await?;
     if r.status >= 300 {
         return Err(reply_error(&r));
     }
     let path = format!("/v1/http/export?{query}");
-    transport::download(&socket_path(), &path, &file).await?;
+    let file = transport::download(&socket_path(), &path, &dir, &export_base(&name)).await?;
     Ok(file.display().to_string())
 }
 
@@ -259,9 +258,8 @@ fn reply_error(r: &Reply) -> String {
         .unwrap_or_else(|| format!("export failed ({})", r.status))
 }
 
-/// `<name>.har` in dir, with only plain characters of name; "-2", "-3", …
-/// when it exists.
-fn export_file(dir: &std::path::Path, name: &str) -> PathBuf {
+/// name with only plain characters, as the base of an export's file name.
+fn export_base(name: &str) -> String {
     let plain: String = name
         .chars()
         .map(|c| match c {
@@ -270,17 +268,10 @@ fn export_file(dir: &std::path::Path, name: &str) -> PathBuf {
         })
         .take(120)
         .collect();
-    let base = match plain.trim_start_matches('.') {
-        "" => "greywatch-traffic",
-        s => s,
-    };
-    let mut file = dir.join(format!("{base}.har"));
-    let mut n = 2;
-    while file.exists() {
-        file = dir.join(format!("{base}-{n}.har"));
-        n += 1;
+    match plain.trim_start_matches('.') {
+        "" => "greywatch-traffic".to_string(),
+        s => s.to_string(),
     }
-    file
 }
 
 /// The link state last sent as `api-state` ("" until the first: the UI
@@ -459,26 +450,76 @@ mod transport {
         })
     }
 
-    /// GETs path into file. The bytes go to `<file>.part` first, which is
-    /// removed when the transfer fails or the host breaks it off.
-    pub async fn download(sock: &Path, path: &str, file: &Path) -> Result<(), String> {
-        let mut part = file.as_os_str().to_owned();
-        part.push(".part");
-        let part = std::path::PathBuf::from(part);
-        let r = download_to(sock, path, &part).await;
-        let r = match r {
-            Ok(()) => tokio::fs::rename(&part, file)
-                .await
-                .map_err(|e| e.to_string()),
-            e => e,
+    /// GETs path into a new file in dir: `<base>.har`, or `<base>-2.har`,
+    /// `<base>-3.har`, … when that name is taken. Returns the file. The bytes
+    /// go to a temporary file of this call first, which is removed when the
+    /// transfer fails or the host breaks it off. No file that is there
+    /// already is written to, replaced or removed.
+    pub async fn download(
+        sock: &Path,
+        path: &str,
+        dir: &Path,
+        base: &str,
+    ) -> Result<std::path::PathBuf, String> {
+        let mut part = None;
+        let r = match download_to(sock, path, dir, base, &mut part).await {
+            Ok(()) => match &part {
+                Some(part) => publish(part, dir, base).map_err(|e| e.to_string()),
+                None => Err("the export has no file".to_string()),
+            },
+            Err(e) => Err(e),
         };
-        if r.is_err() {
+        if let Some(part) = part {
             let _ = tokio::fs::remove_file(&part).await;
         }
         r
     }
 
-    async fn download_to(sock: &Path, path: &str, part: &Path) -> Result<(), String> {
+    /// Opens a new file `.<base>.<n>.part` in dir, private to the user.
+    async fn new_part(
+        dir: &Path,
+        base: &str,
+    ) -> std::io::Result<(tokio::fs::File, std::path::PathBuf)> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let mut opt = tokio::fs::OpenOptions::new();
+        opt.write(true).create_new(true);
+        opt.mode(0o600);
+        loop {
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let part = dir.join(format!(".{base}.{}-{n}.part", std::process::id()));
+            match opt.open(&part).await {
+                Ok(f) => return Ok((f, part)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// Gives the whole file `part` the first free export name in dir. A link
+    /// fails when the name is taken, so no other file is replaced.
+    fn publish(part: &Path, dir: &Path, base: &str) -> std::io::Result<std::path::PathBuf> {
+        let mut file = dir.join(format!("{base}.har"));
+        let mut n = 2;
+        loop {
+            match std::fs::hard_link(part, &file) {
+                Ok(()) => return Ok(file),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    file = dir.join(format!("{base}-{n}.har"));
+                    n += 1;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    /// part becomes the temporary file as soon as this call has made it.
+    async fn download_to(
+        sock: &Path,
+        path: &str,
+        dir: &Path,
+        base: &str,
+        part: &mut Option<std::path::PathBuf>,
+    ) -> Result<(), String> {
         use tokio::io::AsyncWriteExt;
         let late = |_| "the host did not answer in time".to_string();
         let sent = send(sock, "GET", path, None);
@@ -494,10 +535,8 @@ mod transport {
                 body: String::from_utf8_lossy(&b).into_owned(),
             }));
         }
-        let mut opt = tokio::fs::OpenOptions::new();
-        opt.write(true).create(true).truncate(true);
-        opt.mode(0o600);
-        let mut out = opt.open(part).await.map_err(|e| e.to_string())?;
+        let (mut out, made) = new_part(dir, base).await.map_err(|e| e.to_string())?;
+        *part = Some(made);
         // The limit is for each piece: the whole can take long.
         while let Some(frame) = tokio::time::timeout(super::CALL_TIMEOUT, body.frame())
             .await
@@ -576,7 +615,8 @@ mod tests {
         let head = "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n2\r\n{}\r\n";
         let no =
             "HTTP/1.1 404 Not Found\r\ncontent-length: 25\r\n\r\n{\"error\":\"nothing there\"}";
-        let answers = [format!("{head}0\r\n\r\n"), head.to_string(), no.to_string()];
+        let whole = format!("{head}0\r\n\r\n");
+        let answers = [whole.clone(), head.to_string(), no.to_string(), whole];
         let server = tokio::spawn(async move {
             for a in answers {
                 let (mut s, _) = l.accept().await.unwrap();
@@ -585,27 +625,34 @@ mod tests {
                 s.write_all(a.as_bytes()).await.unwrap();
             }
         });
-        let file = export_file(&dir, "../traffic node");
+        let base = export_base("../traffic node");
+        assert_eq!(base, "_traffic_node");
+        // Files of another export: they stay as they are.
+        let part = dir.join("_traffic_node.har.part");
+        let taken = dir.join("_traffic_node-2.har");
+        std::fs::write(&part, "theirs").unwrap();
+        std::fs::write(&taken, "theirs").unwrap();
+        let get = || transport::download(&sock, "/v1/http/export?", &dir, &base);
+        let file = get().await.unwrap();
         assert_eq!(file, dir.join("_traffic_node.har"));
-        transport::download(&sock, "/v1/http/export?", &file)
-            .await
-            .unwrap();
         assert_eq!(std::fs::read(&file).unwrap(), b"{}");
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        let second = export_file(&dir, "../traffic node");
-        assert_eq!(second, dir.join("_traffic_node-2.har"));
-        let e = transport::download(&sock, "/v1/http/export?", &second)
-            .await
-            .unwrap_err();
+        let e = get().await.unwrap_err();
         assert!(e.contains("stopped before its end"), "{e}");
-        let e = transport::download(&sock, "/v1/http/export?", &second)
-            .await
-            .unwrap_err();
+        let e = get().await.unwrap_err();
         assert_eq!(e, "nothing there");
+        // The two taken names are passed over.
+        let third = get().await.unwrap();
+        assert_eq!(third, dir.join("_traffic_node-3.har"));
         server.await.unwrap();
+        assert_eq!(std::fs::read(&part).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(&taken).unwrap(), b"theirs");
         let left = std::fs::read_dir(&dir).unwrap().count();
-        assert_eq!(left, 2, "only the socket and the whole export");
+        assert_eq!(
+            left, 5,
+            "the socket, the two exports and the two other files"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(check_request("GET", "/v1/http/export?exe=node").is_err());
     }
