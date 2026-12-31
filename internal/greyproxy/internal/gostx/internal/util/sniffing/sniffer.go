@@ -638,6 +638,15 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 		// If no error, req may have been mutated (rewritten) -- proceed
 	}
 
+	// A WebSocket that cannot work here and whose client has an HTTP
+	// fallback: refuse it at once (wsrefuse.go).
+	if !h.Websocket && req.Method == http.MethodGet && strings.EqualFold(upgradeType(req.Header), "websocket") && refusesUpgrade(req.Host, req.URL.Path) {
+		err = h.refuseUpgrade(ctx, rw, req, ro, requestID)
+		drainDenied(rw, rawBody)
+		close = true
+		return
+	}
+
 	// Credential substitution: swap placeholders with real credentials.
 	// Headers were already cloned for storage, so this only affects the upstream request.
 	var subInfo *CredentialSubstitutionInfo
