@@ -263,12 +263,15 @@ func TestCodexExtract_TitleGenEphemeral(t *testing.T) {
 	titleFmt := `,"text":{"format":{"type":"json_schema","name":"codex_output_schema","schema":{"type":"object","properties":{"title":{"type":"string","maxLength":36}},"required":["title"]}}}`
 	guardianFmt := `,"text":{"format":{"type":"json_schema","name":"codex_output_schema","schema":{"type":"object","properties":{"outcome":{"type":"string"}},"required":["outcome"]}}}`
 
+	summaryFmt := `,"text":{"format":{"type":"json_schema","name":"report","schema":{"type":"object","properties":{"title":{"type":"string"},"summary":{"type":"string"}},"required":["title","summary"]}}}`
+
 	cases := []struct {
 		name       string
 		model, fmt string
 		want       bool
 	}{
 		{"title generator", "gpt-5.4-mini", titleFmt, true},
+		{"title and one more required field", "gpt-5.5", summaryFmt, false},
 		{"guardian reviewer", "codex-auto-review", guardianFmt, false},
 		{"free-form chat turn", "gpt-5.5", `,"text":{"verbosity":"low"}`, false},
 		{"no text field", "gpt-5.5", ``, false},

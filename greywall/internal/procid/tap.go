@@ -573,6 +573,8 @@ func (t *Tap) identify(s sight) {
 			info.Cwd = r.Info.Cwd
 		}
 		info.ParentSession = r.Info.ParentSession
+		// The live identity has no thread: only the exec read it.
+		info.Thread = r.Info.Thread
 	case hasExec:
 		info = r.Info
 		t.src.Image(&info, r.Image)

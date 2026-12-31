@@ -324,6 +324,24 @@ func TestExecRowsAndAncestors(t *testing.T) {
 	none(t, out)
 }
 
+// A process that still runs when its exec is read keeps the exec's thread:
+// the live identity has none.
+func TestExecThreadOfRunningProcess(t *testing.T) {
+	const thread = "019f4b7c-0e2b-7d31-a1c4-5f6e7d8c9b0a"
+	src := &fakeSource{}
+	src.add(1, 0, 1, 0, "/sbin/init", false)
+	src.add(40, 1, 10, 1000, "/bin/bash", true)
+	e := src.execs[40]
+	e.Thread = thread
+	src.execs[40] = e
+	tap, out := run(t, src)
+
+	tap.Exec(40, 0, 10, "")
+	if got := next(t, out); got.Session != sess(40, 10) || !got.Started || got.Thread != thread {
+		t.Fatalf("exec row %+v", got)
+	}
+}
+
 // Fork names the exact parent, also after re-parenting.
 func TestForkParent(t *testing.T) {
 	src := &fakeSource{}

@@ -172,13 +172,10 @@ func (d *CodexDissector) extractPost(input ExtractionInput) (*ExtractionResult, 
 
 	// Flag the task-title generator so the conversation archive drops it: a
 	// structured-output call whose schema requires only the title field.
-	if body.Text.Format.Type == "json_schema" {
-		for _, req := range body.Text.Format.Schema.Required {
-			if req == titleSchemaField {
-				result.Ephemeral = true
-				break
-			}
-		}
+	// A schema that requires more than the title is another request: its
+	// call stays in its conversation.
+	if req := body.Text.Format.Schema.Required; body.Text.Format.Type == "json_schema" && len(req) == 1 && req[0] == titleSchemaField {
+		result.Ephemeral = true
 	}
 
 	// Assistant reply — Responses-format SSE. Unlike api.openai.com, chatgpt.com's
