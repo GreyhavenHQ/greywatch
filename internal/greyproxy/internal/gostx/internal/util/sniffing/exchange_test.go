@@ -411,6 +411,60 @@ func TestEarlyAnswerOfAServerThatCloses(t *testing.T) {
 	}
 }
 
+// A server that answers early with Connection: close can still wait for the
+// body. A client that sends none of it does not hold the relay for longer
+// than ReadTimeout.
+func TestEarlyClosingAnswerAndASilentClient(t *testing.T) {
+	r := startRelay(t, func(c net.Conn, br *bufio.Reader) {
+		req, err := http.ReadRequest(br)
+		if err != nil {
+			return
+		}
+		io.WriteString(c, "HTTP/1.1 307 Temporary Redirect\r\nLocation: /x\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+		io.Copy(io.Discard, req.Body) // to the EOF
+	})
+	r.send(t, "POST /up HTTP/1.1\r\nHost: example.com\r\nExpect: 100-continue\r\nContent-Length: 1000\r\n\r\n")
+	r.answer(t, 307, "")
+	r.endsWithin(t, testReadTimeout+5*denyDrainTime)
+	if i := r.recorded(t); i.StatusCode != 307 {
+		t.Errorf("recorded %d", i.StatusCode)
+	}
+}
+
+// The same answer does not cut an upload that goes on, however long it takes.
+func TestEarlyClosingAnswerKeepsARunningUpload(t *testing.T) {
+	const parts, size = 12, 1000
+	got := make(chan int, 1)
+	r := startRelay(t, func(c net.Conn, br *bufio.Reader) {
+		req, err := http.ReadRequest(br)
+		if err != nil {
+			return
+		}
+		io.WriteString(c, "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\nok")
+		b, _ := io.ReadAll(req.Body)
+		got <- len(b)
+	})
+	r.send(t, "POST /up HTTP/1.1\r\nHost: example.com\r\nContent-Length: 12000\r\n\r\n")
+	r.answer(t, 200, "ok")
+	for range parts { // longer than ReadTimeout in all
+		time.Sleep(testReadTimeout / 6)
+		if _, err := r.client.Write(make([]byte, size)); err != nil {
+			t.Fatalf("the upload was cut off: %v", err)
+		}
+	}
+	select {
+	case n := <-got:
+		if n != parts*size {
+			t.Fatalf("the server got %d bytes, want %d", n, parts*size)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not get the whole body")
+	}
+	if i := r.recorded(t); len(i.RequestBody) != parts*size {
+		t.Errorf("recorded %d body bytes", len(i.RequestBody))
+	}
+}
+
 // 100 Continue reaches a client that waits for it before it sends the body.
 func TestContinueIsPassedOn(t *testing.T) {
 	r := startRelay(t, func(c net.Conn, br *bufio.Reader) {

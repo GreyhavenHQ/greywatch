@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	xio "github.com/GreyhavenHQ/greywatch/internal/greyproxy/internal/gostx/internal/io"
@@ -92,11 +93,13 @@ func (w *clientWatch) Read(p []byte) (int, error) {
 // body for as long as the client sends (drain has limits).
 type sendBody struct {
 	io.Reader
-	err error
+	err  error
+	last atomic.Int64 // when the last read ended, UnixNano
 }
 
 func (b *sendBody) Read(p []byte) (int, error) {
 	n, err := b.Reader.Read(p)
+	b.last.Store(time.Now().UnixNano())
 	if err != nil && err != io.EOF {
 		b.err = err
 	}
@@ -108,6 +111,7 @@ func (b *sendBody) Close() error { return nil }
 // exchange is one request on its way to the server.
 type exchange struct {
 	cc   io.ReadWriteCloser
+	body *sendBody     // nil without one
 	sent chan struct{} // closed when the request was sent, or failed
 	err  error         // the send error; read it after sent
 
@@ -128,7 +132,7 @@ func (x *exchange) whileWaiting(f func()) {
 // send starts to write req to cc. body is the client's end of req.Body; nil
 // without one.
 func (h *Sniffer) send(cc io.ReadWriteCloser, req *http.Request, body *sendBody, client *clientWatch) *exchange {
-	x := &exchange{cc: cc, sent: make(chan struct{}), waiting: true}
+	x := &exchange{cc: cc, body: body, sent: make(chan struct{}), waiting: true}
 	limit := func(d time.Duration) func() {
 		return func() { _ = xio.SetReadDeadline(cc, time.Now().Add(d)) }
 	}
@@ -185,11 +189,13 @@ func (x *exchange) answer(rw io.Writer, req *http.Request) (*http.Response, erro
 	}
 }
 
-// serverLeft waits for the end of the send, and reports true when the server
-// ends its connection before that: it takes no more of the body. Call it only
-// when nothing else reads cc. A server has nothing to say here, so a byte
-// from it counts as the end.
-func (x *exchange) serverLeft() bool {
+// uploadOver waits for the end of the send, and reports true when the rest of
+// the body has no reader before that: the server ends its connection, or,
+// with idle, the client sends nothing for that long (the server said that it
+// closes, so the client may never send the rest). Call it only when nothing
+// else reads cc. A server has nothing to say here, so a byte from it counts
+// as the end.
+func (x *exchange) uploadOver(idle time.Duration) bool {
 	// Without a deadline the read could not be ended.
 	if _, ok := x.cc.(interface{ SetReadDeadline(time.Time) error }); !ok || x.sentWithin(0) {
 		return false
@@ -199,15 +205,32 @@ func (x *exchange) serverLeft() bool {
 		_, err := x.cc.Read(make([]byte, 1))
 		left <- !errors.Is(err, os.ErrDeadlineExceeded)
 	}()
-	select {
-	case <-x.sent:
-		// The connection goes to the next request: end the read.
-		_ = xio.SetReadDeadline(x.cc, time.Now())
-		gone := <-left
-		_ = xio.SetReadDeadline(x.cc, time.Time{})
-		return gone
-	case <-left:
-		return true
+	var tick <-chan time.Time
+	start := time.Now()
+	if idle > 0 && x.body != nil {
+		t := time.NewTicker(max(idle/4, time.Millisecond))
+		defer t.Stop()
+		tick = t.C
+	}
+	for {
+		select {
+		case <-x.sent:
+			// The connection goes to the next request: end the read.
+			_ = xio.SetReadDeadline(x.cc, time.Now())
+			gone := <-left
+			_ = xio.SetReadDeadline(x.cc, time.Time{})
+			return gone
+		case <-left:
+			return true
+		case <-tick:
+			last := time.Unix(0, x.body.last.Load())
+			if last.Before(start) {
+				last = start
+			}
+			if time.Since(last) >= idle {
+				return true // the caller closes cc, which ends the read
+			}
+		}
 	}
 }
 

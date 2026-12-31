@@ -677,9 +677,10 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	// A refusal while the upload still runs, or any answer after the upload
 	// failed: the client gets the answer, and the connection ends with it,
 	// because the server does not take the rest of the body. Any other early
-	// answer goes along with the upload, which goes on to its end, unless the
-	// server ends the connection first (a redirect of a client that waits
-	// for 100 Continue): then that is a refusal too.
+	// answer goes along with the upload, which goes on to its end. Two cases
+	// are a refusal too (a redirect of a client that waits for 100 Continue):
+	// the server ends the connection first, or it said that it closes and
+	// the client sends nothing for ReadTimeout.
 	grace := time.Duration(0)
 	if resp.StatusCode >= http.StatusBadRequest {
 		grace = uploadEndTime
@@ -695,10 +696,14 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 		if sent {
 			return
 		}
-		if !refused && answered && x.serverLeft() {
+		if !refused && answered {
 			// The answer is with the client already, so only the close
 			// tells it that the rest of the body has no reader.
-			refused = true
+			idle := time.Duration(0)
+			if resp.Close {
+				idle = h.ReadTimeout
+			}
+			refused = x.uploadOver(idle)
 		}
 		if refused {
 			// These end the send: its write fails, or its read times out.
