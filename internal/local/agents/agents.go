@@ -47,6 +47,9 @@ type Def struct {
 	// scopeMulti: the ScopeArgs flags that take several values (built-in
 	// entries only: Claude Code's --add-dir). Every other flag takes one.
 	scopeMulti []string
+	// service: argument patterns of the agent's shared background service
+	// (built-in entries only; IsService). One argument must match.
+	service []string
 }
 
 // Limits on the user's entries.
@@ -91,6 +94,10 @@ func Builtin() []Def {
 			Own: []string{"*/.codex/*"},
 			// --cd moves the start folder; the launch folder stays in scope.
 			ScopeArgs: []string{"--cd", "-C", "--add-dir"},
+			// The daemon that a plain `codex` is the screen of (codex
+			// app-server --listen unix:// --managed-daemon). The desktop
+			// app's own app-server does not have the flag.
+			service: []string{"--managed-daemon"},
 		},
 		{ID: "gemini-cli", Name: "Gemini CLI", Match: []string{"gemini", "@google/gemini-cli"}, Own: []string{"*/.gemini/*"}, not: []string{"*/Gemini.app/*"}, ScopeArgs: []string{"--include-directories"}},
 		{ID: "cursor-agent", Name: "Cursor agent", Match: []string{"cursor-agent", "*/cursor-agent/versions/*"}, Own: []string{"*/.cursor/*", "*/.local/share/cursor-agent/*"}},
@@ -130,7 +137,7 @@ func NewSet(custom []Def) *Set {
 	s := &Set{}
 	for _, d := range custom {
 		d.Builtin = false
-		d.not, d.scopeMulti = nil, nil
+		d.not, d.scopeMulti, d.service = nil, nil, nil
 		s.defs = append(s.defs, d)
 	}
 	s.defs = append(s.defs, Builtin()...)

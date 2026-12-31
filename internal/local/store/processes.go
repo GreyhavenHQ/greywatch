@@ -49,7 +49,7 @@ var changeOpsSQL = `(SELECT id FROM strs WHERE s IN ('` + strings.Join(changeOps
 
 const procCols = `session, ts, IFNULL(pid,0), IFNULL(ppid,0), IFNULL(uid,0), IFNULL(path,''), IFNULL(args,''),
 	IFNULL(signing_id,''), IFNULL(team_id,''), IFNULL(signature,''), IFNULL(hash,''), IFNULL(exe,''), IFNULL(started,0),
-	IFNULL(parent_session,''), IFNULL(cwd,'')`
+	IFNULL(parent_session,''), IFNULL(cwd,''), IFNULL(thread,'')`
 
 // nodeCols are procCols and the row's agent and root (procNode).
 const nodeCols = procCols + `, IFNULL(agent,''), IFNULL(root,'')`
@@ -61,7 +61,7 @@ func scanProc(r scanner, extra ...any) (ProcRow, error) {
 	var args string
 	if err := r.Scan(append([]any{
 		&p.Session, &p.TS, &p.PID, &p.PPID, &p.UID, &p.Path, &args, &p.SigningID, &p.TeamID,
-		&p.Signature, &p.Hash, &p.Exe, &p.Started, &p.ParentSession, &p.Cwd,
+		&p.Signature, &p.Hash, &p.Exe, &p.Started, &p.ParentSession, &p.Cwd, &p.Thread,
 	}, extra...)...); err != nil {
 		return p, err
 	}
@@ -102,18 +102,21 @@ type rootChange struct{ day, session, root string }
 
 // writeProcs upserts identities: one row per session per day (mergeProc),
 // with the agent the row matches and its root: the parent's root, else the
-// row itself when it is an agent. rooted gets the sessions written with a
+// row itself when it is an agent. A row of an agent thread whose client is
+// known gets the client's root (thread_link.go); pending gets the thread rows
+// whose client is not known yet, as they are stored (merged with the row
+// that was there: a second sight of a process can lack the thread). rooted gets the sessions written with a
 // root (the tree cache's rows; a row never loses its root here); newRoots
 // counts the rows that became a root (new agent sessions). Caller holds
 // procMu.
-func (s *Store) writeProcs(f *dayFile, tx *sql.Tx, rows []ProcRow, idx []int, set *agents.Set, days []string, changes *[]rootChange, rooted *[]string, newRoots *int) error {
+func (s *Store) writeProcs(f *dayFile, tx *sql.Tx, rows []ProcRow, idx []int, set *agents.Set, days []string, changes *[]rootChange, rooted *[]string, newRoots *int, pending *[]ProcRow) error {
 	get, err := tx.Prepare(`SELECT ` + nodeCols + ` FROM processes WHERE session = ?`)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = get.Close() }()
 	put, err := tx.Prepare(`INSERT OR REPLACE INTO processes(session,ts,pid,ppid,uid,path,args,signing_id,team_id,signature,hash,exe,started,
-		parent_session,agent,root,cwd) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+		parent_session,agent,root,cwd,thread) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -151,6 +154,13 @@ func (s *Store) writeProcs(f *dayFile, tx *sql.Tx, rows []ProcRow, idx []int, se
 		if root == "" {
 			root = oldRoot // roots only change through RetagAgents
 		}
+		if p.Thread != "" && root != "" && root != p.Session {
+			if r := s.threadRoots[threadKey{root, p.Thread}]; r.fresh(p.TS) {
+				root = r.to
+			} else {
+				*pending = append(*pending, p)
+			}
+		}
 		var args any
 		if len(p.Args) > 0 {
 			b, err := json.Marshal(p.Args)
@@ -161,7 +171,7 @@ func (s *Store) writeProcs(f *dayFile, tx *sql.Tx, rows []ProcRow, idx []int, se
 		}
 		if _, err := put.Exec(p.Session, p.TS, p.PID, p.PPID, p.UID, nullable(p.Path), args, nullable(p.SigningID),
 			nullable(p.TeamID), p.Signature, nullable(p.Hash), nullable(p.Exe), p.Started,
-			nullable(p.ParentSession), nullable(agent), nullable(root), nullable(p.Cwd)); err != nil {
+			nullable(p.ParentSession), nullable(agent), nullable(root), nullable(p.Cwd), nullable(p.Thread)); err != nil {
 			return err
 		}
 		s.cacheRoot(p.Session, root)
@@ -215,6 +225,7 @@ func mergeProc(a, b ProcRow) ProcRow {
 		{&out.Hash, sec.Hash},
 		{&out.Exe, sec.Exe},
 		{&out.Cwd, sec.Cwd},
+		{&out.Thread, sec.Thread},
 	} {
 		if *f.dst == "" {
 			*f.dst = f.src

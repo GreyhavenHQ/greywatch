@@ -100,6 +100,7 @@ func (s *Store) writeProcBatch(rows []ProcRow) error {
 			if s.isRoot(rows[i].Session) {
 				s.sessChanges.Add(1) // an agent session ended
 			}
+			s.clientEnded(rows[i].Session, rows[i].Ended)
 		}
 	}
 	if len(ids) == 0 {
@@ -112,13 +113,16 @@ func (s *Store) writeProcBatch(rows []ProcRow) error {
 	if err != nil {
 		return err
 	}
+	s.threadCaches()
 	var changes []rootChange
+	var pending []ProcRow
 	for day, idx := range ids {
 		var rooted []string
 		newRoots := 0
+		at := len(pending)
 		err := s.inTx(day, KindNet, func(f *dayFile, tx *sql.Tx) error {
-			newRoots = 0
-			return s.writeProcs(f, tx, rows, idx, set, days, &changes, &rooted, &newRoots)
+			newRoots, pending = 0, pending[:at]
+			return s.writeProcs(f, tx, rows, idx, set, days, &changes, &rooted, &newRoots, &pending)
 		})
 		if err != nil {
 			s.rootCache = map[string]string{} // it may hold roots that were rolled back
@@ -127,7 +131,13 @@ func (s *Store) writeProcBatch(rows []ProcRow) error {
 		s.trees.mark(day, rooted) // committed: the tree cache reads them again
 		s.sessChanges.Add(int64(newRoots))
 	}
-	return s.propagateRoots(changes)
+	thread := s.linkThreads(set, pending)
+	// The rows that got a root from a row above them: a thread row among
+	// them was written before its parent and is looked at again. Not the
+	// rows below a linked thread row: they follow it.
+	moved := s.propagateRoots(changes)
+	s.propagateRoots(append(thread, s.relinkThreads(set, moved)...))
+	return nil
 }
 
 // TakeSessionChanges returns how many agent sessions started or ended
@@ -245,7 +255,7 @@ const propagateMaxDepth = 256
 // its day file and the days next to it, and then next to each day a row was
 // found on (a chain over several days). An unreadable day file is skipped.
 // Caller holds procMu.
-func (s *Store) propagateRoots(changes []rootChange) error {
+func (s *Store) propagateRoots(changes []rootChange) (moved []rootChange) {
 	for _, c := range changes {
 		inDays := map[string]bool{}
 		near := func(d string) {
@@ -287,6 +297,7 @@ func (s *Store) propagateRoots(changes []rootChange) error {
 								}
 								s.cacheRoot(sess, c.root)
 								changed = append(changed, sess)
+								moved = append(moved, rootChange{d, sess, c.root})
 								s.dayRoots[d] = true
 								near(d)
 								if !seen[sess] {
@@ -305,7 +316,7 @@ func (s *Store) propagateRoots(changes []rootChange) error {
 			frontier = next
 		}
 	}
-	return nil
+	return moved
 }
 
 // --- the agent list ------------------------------------------------------------------
@@ -484,6 +495,7 @@ func (s *Store) retagAll(set *agents.Set) error {
 func retagDay(f *dayFile, set *agents.Set, roots map[string]string) error {
 	type row struct {
 		parent, agent, root, oldAgent, oldRoot string
+		thread                                 bool
 	}
 	byID := map[string]*row{}
 	err := func() error {
@@ -498,7 +510,7 @@ func retagDay(f *dayFile, set *agents.Set, roots map[string]string) error {
 				return err
 			}
 			a, _ := set.Match(n.ProcRow)
-			byID[n.Session] = &row{parent: n.ParentSession, agent: a, oldAgent: n.Agent, oldRoot: n.Root}
+			byID[n.Session] = &row{parent: n.ParentSession, agent: a, oldAgent: n.Agent, oldRoot: n.Root, thread: n.Thread != ""}
 		}
 		return rs.Err()
 	}()
@@ -522,6 +534,17 @@ func retagDay(f *dayFile, set *agents.Set, roots map[string]string) error {
 		}
 		if r.root == "" && r.agent != "" {
 			r.root = sess
+		}
+		// A row of an agent thread that was moved to its client's session
+		// (thread_link.go) stays there while that session still is one.
+		if o := r.oldRoot; r.thread && o != "" && o != r.root && o != sess {
+			still := roots[o] == o
+			if x, ok := byID[o]; ok {
+				still = rootOf(o, depth+1) == o && x.agent != ""
+			}
+			if still {
+				r.root = o
+			}
 		}
 		return r.root
 	}

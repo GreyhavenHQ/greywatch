@@ -297,6 +297,7 @@ func (s *Store) WriteInferredExits(exits []InferredExit) error {
 		}
 		for _, e := range list {
 			s.lost.add(e.Session, e.Root, e.TS)
+			s.clientEnded(e.Session, e.TS)
 			if e.Root == e.Session {
 				s.sessChanges.Add(1) // an agent session ended (live stream)
 			}

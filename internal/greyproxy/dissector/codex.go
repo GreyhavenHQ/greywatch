@@ -51,7 +51,8 @@ const guardianPrefix = "guardian:"
 // conversation, so we flag it Ephemeral and drop it from the archive.
 //
 // The reliable signal is structural, not prose: the request pins
-// text.format = json_schema whose `required` is exactly this field. Model names
+// text.format = json_schema whose `required` and `properties` are exactly this
+// field. Model names
 // (gpt-*-mini) and the schema name (codex_output_schema, shared with the guardian
 // reviewer, which requires "outcome") are NOT distinctive; the required field is.
 // A normal conversational turn sets no text.format at all.
@@ -111,7 +112,8 @@ func (d *CodexDissector) extractPost(input ExtractionInput) (*ExtractionResult, 
 			Format struct {
 				Type   string `json:"type"`
 				Schema struct {
-					Required []string `json:"required"`
+					Required   []string                   `json:"required"`
+					Properties map[string]json.RawMessage `json:"properties"`
 				} `json:"schema"`
 			} `json:"format"`
 		} `json:"text"`
@@ -172,13 +174,11 @@ func (d *CodexDissector) extractPost(input ExtractionInput) (*ExtractionResult, 
 
 	// Flag the task-title generator so the conversation archive drops it: a
 	// structured-output call whose schema requires only the title field.
-	if body.Text.Format.Type == "json_schema" {
-		for _, req := range body.Text.Format.Schema.Required {
-			if req == titleSchemaField {
-				result.Ephemeral = true
-				break
-			}
-		}
+	// A schema with one more field, required or not, is another request:
+	// its call stays in its conversation.
+	if s := body.Text.Format.Schema; body.Text.Format.Type == "json_schema" &&
+		len(s.Required) == 1 && s.Required[0] == titleSchemaField && len(s.Properties) == 1 && s.Properties[titleSchemaField] != nil {
+		result.Ephemeral = true
 	}
 
 	// Assistant reply — Responses-format SSE. Unlike api.openai.com, chatgpt.com's

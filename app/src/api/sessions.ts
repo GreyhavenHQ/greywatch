@@ -11,6 +11,7 @@ export type {
   SessionDetail,
   SessionFlag,
   SessionFsItem,
+  SessionLink,
   SessionPage,
   SessionProc,
   SessionRow,

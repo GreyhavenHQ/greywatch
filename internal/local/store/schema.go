@@ -104,7 +104,8 @@ CREATE TABLE events_http_dissected (
   provider TEXT, conversation_id TEXT, model TEXT, client_hint TEXT,
   message_count INTEGER, input_tokens INTEGER, output_tokens INTEGER,
   has_error INTEGER, flag_level INTEGER, flag_rule_label TEXT, tool_names TEXT,
-  key_id TEXT, content BLOB, cache_read_tokens INTEGER, cache_write_tokens INTEGER
+  key_id TEXT, content BLOB, cache_read_tokens INTEGER, cache_write_tokens INTEGER,
+  via_session INTEGER
 );
 CREATE INDEX dis_conv_ts ON events_http_dissected(conversation_id, ts);
 CREATE INDEX dis_ts ON events_http_dissected(ts);
@@ -143,14 +144,14 @@ CREATE TABLE IF NOT EXISTS processes (
   ts INTEGER NOT NULL, pid INTEGER, ppid INTEGER, uid INTEGER,
   path TEXT, args TEXT, signing_id TEXT, team_id TEXT, signature TEXT,
   hash TEXT, exe TEXT, started INTEGER,
-  parent_session TEXT, agent TEXT, root TEXT, cwd TEXT
+  parent_session TEXT, agent TEXT, root TEXT, cwd TEXT, thread TEXT
 );
 CREATE INDEX IF NOT EXISTS processes_path ON processes(path);`
 
 // procTreeCols are the agent-session columns of processes
-// and the working folder, added to day files written before them
-// when they open.
-var procTreeCols = []string{"parent_session", "agent", "root", "cwd"}
+// the working folder and the agent thread, added to day files written
+// before them when they open.
+var procTreeCols = []string{"parent_session", "agent", "root", "cwd", "thread"}
 
 // procTreeSchema: the tree indexes and the exits (one row per session, in
 // the day file of its exit time). root and agent are NULL on most rows, so

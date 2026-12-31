@@ -200,6 +200,26 @@ type SessionDetail struct {
 	// first, at most DetailFsMax (all of them are in Flags too).
 	Scope   []agents.ScopeFolder `json:"scope"`
 	Outside []SessionFlag        `json:"outside"`
+	// Services: the agent's background services that sent LLM calls of
+	// this session in the range. Such a service is not in the session's
+	// process tree: the commands it ran and its connections are in its own
+	// agent session (client_link.go). Clients: the reverse, the processes of
+	// other agent sessions that have LLM calls a service of this session
+	// sent. Most calls first.
+	Services []SessionLink `json:"services"`
+	Clients  []SessionLink `json:"clients"`
+}
+
+// SessionLink is one process on the other side of a client link.
+type SessionLink struct {
+	Session string `json:"session"`
+	// AgentSession: the agent session the process is in, "" when it is in
+	// none (GET /v1/sessions/{session}).
+	AgentSession string `json:"agent_session"`
+	PID          int    `json:"pid"`
+	Name         string `json:"name"`
+	// Calls: the linked LLM calls in the range.
+	Calls int64 `json:"calls"`
 }
 
 // Detail caps.
@@ -540,7 +560,7 @@ func (s *Store) computeRow(t *sessTree, q SessionQuery, a *activity, st *treeSta
 			if pid != root.PID {
 				pids[pid] = true
 			}
-			if byAgent := m.ParentSession == root.Session; (byAgent || set.HasCommands(root.Agent)) &&
+			if byAgent := startedByAgent(t.members, root.Session, m); (byAgent || set.HasCommands(root.Agent)) &&
 				set.IsCommand(root.Agent, t.info(k, m), byAgent) {
 				cmdPIDs[pid] = true
 			}
@@ -920,7 +940,7 @@ func (s *Store) readEligible(t *sessTree) func(session string) bool {
 		case k == root:
 			v = true
 		case m == nil || depth > len(t.members):
-		case set.IsCommand(t.root.Agent, t.info(k, m), m.ParentSession == root):
+		case set.IsCommand(t.root.Agent, t.info(k, m), startedByAgent(t.members, root, m)):
 			v = true
 		case m.ParentSession != "" && m.ParentSession != k:
 			v = m.ParentSession != root && eligible(m.ParentSession, depth+1)
@@ -1062,7 +1082,7 @@ func (s *Store) Session(session string, q SessionQuery) (*SessionDetail, error) 
 	}
 	set := s.agents()
 	d.Tree, d.TreeTruncated = buildTree(t, exits, a, q.From, q.To, func(n *procNode) (bool, int64) {
-		cmd := n.Session != session && set.IsCommand(root.Agent, n.ProcRow, n.ParentSession == session)
+		cmd := n.Session != session && set.IsCommand(root.Agent, n.ProcRow, startedByAgent(t.members, session, n))
 		var files int64
 		for path := range st.changed[n.Session] {
 			if !set.IsOwnPath(root.Agent, path) {
@@ -1092,6 +1112,9 @@ func (s *Store) Session(session string, q SessionQuery) (*SessionDetail, error) 
 		return nil, err
 	}
 	if d.Conversations, err = s.treeConversations(days, sessions, session, q.From, q.To); err != nil {
+		return nil, err
+	}
+	if d.Services, d.Clients, err = s.treeLinks(days, nodes, q.From, q.To); err != nil {
 		return nil, err
 	}
 	if d.Flags, err = s.treeFlags(days, nodes, q.From, q.To); err != nil {
@@ -1356,6 +1379,78 @@ func (s *Store) treeFs(days []string, nodes map[string]*procNode, from, to int64
 		out = out[:limit]
 	}
 	return out, err
+}
+
+// treeLinks are the tree's client links in the range: the services that
+// sent its LLM calls, and the processes whose LLM calls its services sent.
+func (s *Store) treeLinks(days []string, nodes map[string]*procNode, from, to int64) (services, clients []SessionLink, err error) {
+	sent, got := map[string]int64{}, map[string]int64{}
+	err = s.eachFile(days, KindHTTP, func(_ string, f *dayFile) error {
+		return eachChunk("x", nodes, func(sc string, sargs []any) error {
+			w, args := tsCond("x", from, to)
+			for _, q := range []struct {
+				sql string
+				n   map[string]int64
+			}{
+				{`SELECT v.s, COUNT(*) FROM events_http_dissected x JOIN strs v ON v.id = x.via_session` + and(w, sc) + ` GROUP BY 1`, sent},
+				// A service of the tree: sc on via_session; the rows are another session's.
+				{`SELECT se.s, COUNT(*) FROM events_http_dissected x JOIN strs se ON se.id = x.session` +
+					and(w, strings.Replace(sc, "x.session", "x.via_session", 1)) + ` GROUP BY 1`, got},
+			} {
+				if err := func() error {
+					rows, err := f.db.Query(q.sql, append(append([]any{}, args...), sargs...)...)
+					if err != nil {
+						return err
+					}
+					defer func() { _ = rows.Close() }()
+					for rows.Next() {
+						var sess string
+						var n int64
+						if err := rows.Scan(&sess, &n); err != nil {
+							return err
+						}
+						q.n[sess] += n
+					}
+					return rows.Err()
+				}(); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	})
+	if err != nil || len(sent)+len(got) == 0 {
+		return []SessionLink{}, []SessionLink{}, err
+	}
+	var all []string
+	for k := range sent {
+		all = append(all, k)
+	}
+	for k := range got {
+		all = append(all, k)
+	}
+	ids, err := s.identityNodes(days, all)
+	if err != nil {
+		return nil, nil, err
+	}
+	list := func(m map[string]int64) []SessionLink {
+		out := make([]SessionLink, 0, len(m))
+		for k, n := range m {
+			l := SessionLink{Session: k, PID: sessionPID(k), Calls: n}
+			if id, ok := ids[k]; ok {
+				l.AgentSession, l.Name = id.Root, baseName(id.Path)
+			}
+			out = append(out, l)
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].Calls != out[j].Calls {
+				return out[i].Calls > out[j].Calls
+			}
+			return out[i].Session < out[j].Session
+		})
+		return out
+	}
+	return list(sent), list(got), nil
 }
 
 // treeConversations are the conversations of the tree's LLM calls in the

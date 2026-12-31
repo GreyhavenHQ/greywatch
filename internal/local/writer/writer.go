@@ -592,11 +592,23 @@ func origin(t *endpointwire.LocalTag) store.Origin {
 	return store.Origin{Profile: t.Profile, Exe: t.Exe}
 }
 
+// conversationOf is the conversation that a call is stored with. A side
+// call of the program (Codex's request for a thread title) has its own id
+// and no turns: with that id it would show as an empty conversation of one
+// call. It is stored as a call of no conversation; the session still
+// counts it and its tokens.
+func conversationOf(id string, ephemeral bool) string {
+	if ephemeral {
+		return ""
+	}
+	return id
+}
+
 // fromWire maps an extension's dissected call; the prompt-cache split rides
 // on the frame's local tag (Dissected has no field for it).
 func fromWire(d *endpointwire.Dissected, cache *endpointwire.TokenCache) *store.DissectedRow {
 	row := &store.DissectedRow{
-		Provider: d.Provider, ConversationID: d.ConversationID, Model: d.Model, ClientHint: d.ClientHint,
+		Provider: d.Provider, ConversationID: conversationOf(d.ConversationID, d.Ephemeral), Model: d.Model, ClientHint: d.ClientHint,
 		MessageCount: d.MessageCount, InputTokens: d.InputTokens, OutputTokens: d.OutputTokens,
 		HasError: d.HasError, ToolNames: d.ToolNames,
 		SystemText: d.SystemText, Turns: d.Turns,
@@ -632,7 +644,7 @@ func (w *Writer) dissect(f *endpointwire.HTTPTxnFrame) *store.DissectedRow {
 		turns = nil
 	}
 	return &store.DissectedRow{
-		Provider: d.Provider, ConversationID: d.ConversationID, Model: d.Model, ClientHint: d.ClientHint,
+		Provider: d.Provider, ConversationID: conversationOf(d.ConversationID, d.Ephemeral), Model: d.Model, ClientHint: d.ClientHint,
 		MessageCount: d.MessageCount, InputTokens: d.InputTokens, OutputTokens: d.OutputTokens,
 		CacheReadTokens: d.CacheReadTokens, CacheWriteTokens: d.CacheWriteTokens,
 		HasError: d.HasError, ToolNames: d.ToolNames,

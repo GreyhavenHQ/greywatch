@@ -995,7 +995,7 @@ func (s *Store) tlBaseItems(t *sessTree, days []string, exits map[string]int64, 
 	// Process starts and exits.
 	for k, m := range nodes {
 		if in(m.TS) {
-			byAgent := m.ParentSession == rootID
+			byAgent := startedByAgent(nodes, rootID, m)
 			info := t.info(k, m)
 			cmd := k != rootID && (byAgent || set.HasCommands(agent)) && set.IsCommand(agent, info, byAgent)
 			add(tlItem{TimelineItem: TimelineItem{TS: m.TS, Kind: ItemCommand, Session: k, Detail: strings.Join(info.Args, " "), Command: cmd}})

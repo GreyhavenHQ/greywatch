@@ -180,6 +180,11 @@ func (s *Store) Write(b *Batch) error {
 			return err
 		}
 	}
+	// Identities after the events: their root lookups read other day files,
+	// and a failure there must not cost the batch's events (it is returned
+	// at the end). Before the HTTP rows: a client link reads the process
+	// rows, and a program's row can be in the batch of its first LLM call.
+	procErr := s.writeProcBatch(b.Procs)
 	// Search off can empty the index between our check and our commit:
 	// hold ftsMu so it waits for this batch (or this batch waits for it).
 	s.ftsMu.RLock()
@@ -188,14 +193,14 @@ func (s *Store) Write(b *Batch) error {
 	if testHookFTSChecked != nil {
 		testHookFTSChecked()
 	}
+	// Before the transactions: the lookup reads the net day files.
+	links := s.linkClients(b.HTTP)
 	for day, idx := range byDay(len(b.HTTP), func(i int) int64 { return b.HTTP[i].TS }) {
-		if err := s.inTx(day, KindHTTP, func(f *dayFile, tx *sql.Tx) error { return s.writeHTTP(f, tx, b.HTTP, idx, fts) }); err != nil {
+		if err := s.inTx(day, KindHTTP, func(f *dayFile, tx *sql.Tx) error { return s.writeHTTP(f, tx, b.HTTP, idx, links, fts) }); err != nil {
 			return err
 		}
 	}
-	// Identities last: their root lookups read other day files, and a
-	// failure there must not cost the batch's events.
-	return s.writeProcBatch(b.Procs)
+	return procErr
 }
 
 // testHookFTSChecked runs in Write after the search setting was read (tests).
@@ -464,7 +469,9 @@ func (s *Store) openJSON(keyID string, blob, ad []byte, v any) error {
 	return json.Unmarshal(raw, v)
 }
 
-func (s *Store) writeHTTP(f *dayFile, tx *sql.Tx, rows []HTTPRow, idx []int, fts bool) error {
+// links: the client session of a call that an agent service sent
+// (linkClients), by row index.
+func (s *Store) writeHTTP(f *dayFile, tx *sql.Tx, rows []HTTPRow, idx []int, links map[int]string, fts bool) error {
 	in, err := newInterner(f, tx)
 	if err != nil {
 		return err
@@ -480,7 +487,7 @@ func (s *Store) writeHTTP(f *dayFile, tx *sql.Tx, rows []HTTPRow, idx []int, fts
 		return err
 	}
 	defer func() { _ = body.Close() }()
-	dis, err := tx.Prepare(`INSERT INTO events_http_dissected(id,ts,app,session,provider,conversation_id,model,client_hint,message_count,input_tokens,output_tokens,has_error,flag_level,flag_rule_label,tool_names,key_id,content,cache_read_tokens,cache_write_tokens) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+	dis, err := tx.Prepare(`INSERT INTO events_http_dissected(id,ts,app,session,provider,conversation_id,model,client_hint,message_count,input_tokens,output_tokens,has_error,flag_level,flag_rule_label,tool_names,key_id,content,cache_read_tokens,cache_write_tokens,via_session) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -537,9 +544,17 @@ func (s *Store) writeHTTP(f *dayFile, tx *sql.Tx, rows []HTTPRow, idx []int, fts
 			}
 			tools := append([]string(nil), d.ToolNames...)
 			sort.Strings(tools)
-			if _, err := dis.Exec(id, r.TS, ids[0], ids[1], nullable(d.Provider), nullable(d.ConversationID), nullable(d.Model),
+			// A call that an agent service sent is its client's.
+			sess, via := ids[1], any(nil)
+			if c := links[i]; c != "" && c != r.Session {
+				if sess, err = in.id(c); err != nil {
+					return err
+				}
+				via = ids[1]
+			}
+			if _, err := dis.Exec(id, r.TS, ids[0], sess, nullable(d.Provider), nullable(d.ConversationID), nullable(d.Model),
 				nullable(d.ClientHint), d.MessageCount, d.InputTokens, d.OutputTokens, d.HasError, d.FlagLevel,
-				nullable(d.FlagRuleLabel), nullable(strings.Join(tools, ",")), keyID, blob, d.CacheReadTokens, d.CacheWriteTokens); err != nil {
+				nullable(d.FlagRuleLabel), nullable(strings.Join(tools, ",")), keyID, blob, d.CacheReadTokens, d.CacheWriteTokens, via); err != nil {
 				return err
 			}
 			if fts && d.SearchText != "" {

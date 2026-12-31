@@ -213,6 +213,27 @@ func TestKeepsWireDissection(t *testing.T) {
 	}
 }
 
+// A side call of the program (Codex's thread title request) is stored as a
+// call, but it makes no conversation of its own.
+func TestSideCallIsNoConversation(t *testing.T) {
+	st, w := setup(t, Options{})
+	f := anthropicFrame("ignored")
+	f.Payload.Dissected = &endpointwire.Dissected{Provider: "openai", ConversationID: "title-conv", Model: "gpt-5.6-luna", Ephemeral: true, InputTokens: 6000, OutputTokens: 20}
+	stop := run(w)
+	w.HTTP(f)
+	stop()
+	convs, err := st.Conversations(store.Query{})
+	if err != nil || len(convs) != 0 {
+		t.Fatalf("conversations = %+v, %v", convs, err)
+	}
+	if calls, err := st.ConversationCalls("title-conv", store.Query{}, false); err != nil || len(calls) != 0 {
+		t.Fatalf("calls of the title id = %+v, %v", calls, err)
+	}
+	if conversationOf("c", false) != "c" || conversationOf("c", true) != "" {
+		t.Fatal("conversationOf")
+	}
+}
+
 func TestDayChangeClosesTheOldDay(t *testing.T) {
 	var now atomic.Int64
 	now.Store(t0.UnixMilli())

@@ -90,6 +90,7 @@ var apiTypes = []any{
 	store.SessionFsItem{},
 	store.SessionChanges{},
 	store.SessionFlag{},
+	store.SessionLink{},
 	agents.ScopeFolder{},
 	AgentDef{},
 	Agents{},

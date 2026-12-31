@@ -260,10 +260,11 @@ func (in strShare) node(n *procNode) {
 	n.Session, n.Root, n.ParentSession = in.of(n.Session), in.of(n.Root), in.of(n.ParentSession)
 	n.Path, n.argsJSON, n.Agent = in.of(n.Path), in.of(n.argsJSON), in.of(n.Agent)
 	n.Signature, n.SigningID, n.TeamID, n.Exe, n.Cwd = in.of(n.Signature), in.of(n.SigningID), in.of(n.TeamID), in.of(n.Exe), in.of(n.Cwd)
+	n.Thread = in.of(n.Thread)
 }
 
 // treeMemberCols: the columns of a member row (treeNodes).
-const treeMemberCols = `session, root, ts, IFNULL(pid,0), IFNULL(parent_session,''), IFNULL(path,''), IFNULL(args,'')`
+const treeMemberCols = `session, root, ts, IFNULL(pid,0), IFNULL(parent_session,''), IFNULL(path,''), IFNULL(args,''), IFNULL(thread,'')`
 
 // readDayTrees reads the rooted rows of one day file, only those of
 // sessions when it is not nil, into dt. found is false when the day has no
@@ -303,7 +304,7 @@ func (s *Store) readDayTrees(day string, sessions []string, dt *dayTrees) (found
 		}
 		err := query(treeMemberCols, "root IS NOT NULL", func(r scanner) error {
 			n := &procNode{}
-			if err := r.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON); err != nil {
+			if err := r.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON, &n.Thread); err != nil {
 				return err
 			}
 			in.node(n)

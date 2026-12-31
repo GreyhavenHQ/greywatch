@@ -293,7 +293,7 @@ func identWanted(uid uint32) bool {
 //export esfOnExecIdent
 func esfOnExecIdent(pid, ppid C.int, pidversion, euid C.uint, path, signingID, teamID, cdhash *C.char,
 	platform C.int, csflags C.uint, args *C.char, argsLen, argc C.int, ts C.longlong,
-	parentPID C.int, parentPidversion C.uint, cwd *C.char,
+	parentPID C.int, parentPidversion C.uint, cwd, thread *C.char,
 ) {
 	var raw []byte
 	if args != nil && argsLen > 0 {
@@ -311,6 +311,7 @@ func esfOnExecIdent(pid, ppid C.int, pidversion, euid C.uint, path, signingID, t
 		TeamID:    C.GoString(teamID),
 		Hash:      C.GoString(cdhash),
 		Cwd:       C.GoString(cwd),
+		Thread:    procinfo.ThreadID(C.GoString(thread)),
 	}
 	if parentPID > 0 && parentPidversion != 0 {
 		p.ParentSession = sessionID(bootUUID, int32(parentPID), uint32(parentPidversion))

@@ -28,7 +28,7 @@ func (s *Store) treeNodesDisk(t *testing.T, days []string) map[string]procNode {
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var n procNode
-			if err := rows.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON); err != nil {
+			if err := rows.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON, &n.Thread); err != nil {
 				return err
 			}
 			if o := nodes[n.Session]; o != nil {
