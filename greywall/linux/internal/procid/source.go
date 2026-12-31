@@ -47,6 +47,7 @@ func (s linuxSource) Exec(pid, ppid int, start uint64, image string) (eeprocid.R
 	}
 	args := proc.Cmdline(pid)
 	cwd := proc.Cwd(pid)
+	thread := procinfo.ThreadID(proc.EnvVar(pid, procinfo.ThreadEnv))
 	if !sameProcess(pid, st.StartTime) {
 		return eeprocid.Rec{}, false
 	}
@@ -58,6 +59,7 @@ func (s linuxSource) Exec(pid, ppid int, start uint64, image string) (eeprocid.R
 	}
 	return eeprocid.Rec{Info: procinfo.Info{
 		Session: proc.SessionID(pid, st.StartTime), PID: pid, PPID: ppid, UID: st.UID, Path: path, Args: args, Cwd: cwd,
+		Thread: thread,
 	}, Image: image}, true
 }
 

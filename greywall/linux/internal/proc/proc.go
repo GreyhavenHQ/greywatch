@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -153,6 +154,29 @@ func Cwd(pid int) string {
 		return ""
 	}
 	return target
+}
+
+// environMax bounds how much of /proc/<pid>/environ EnvVar reads.
+const environMax = 1 << 20
+
+// EnvVar returns the value of variable name in pid's environment at its
+// exec (/proc/<pid>/environ), "" when it has none or cannot be read.
+func EnvVar(pid int, name string) string {
+	f, err := os.Open(filepath.Join(Root, strconv.Itoa(pid), "environ")) //nolint:gosec // procfs path
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, environMax))
+	if err != nil {
+		return ""
+	}
+	for _, e := range strings.Split(string(data), "\x00") {
+		if v, ok := strings.CutPrefix(e, name+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // Cmdline returns argv of pid (NUL-separated in /proc).

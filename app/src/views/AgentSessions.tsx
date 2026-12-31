@@ -5,6 +5,7 @@ import type {
   SessionDetail,
   SessionFlag,
   SessionFsItem,
+  SessionLink,
   SessionPage,
   SessionProc,
   SessionRow,
@@ -352,6 +353,7 @@ export function SessionDrawer({
   row,
   onClose,
   onConversation,
+  onSession,
   under,
   tab: firstTab = "overview",
   at,
@@ -360,6 +362,8 @@ export function SessionDrawer({
   row?: SessionRow;
   onClose: () => void;
   onConversation: (id: string) => void;
+  /** Opens another agent session (the other side of a client link). */
+  onSession?: (id: string) => void;
   /** A conversation drawer is open over this one. */
   under?: boolean;
   /** The tab it opens on. */
@@ -497,6 +501,7 @@ export function SessionDrawer({
         {d.loading && !d.data && <p className="muted">Loading…</p>}
         {d.data && r && (
           <>
+            <ClientLinks d={d.data} name={r.agent_name || r.agent} onSession={onSession} />
             <ProcessTree d={d.data} running={r.state === "running"} folder={r.folder} />
             <h3>
               Hosts <span className="muted">{(d.data.hosts ?? []).length}</span>
@@ -548,6 +553,57 @@ export function SessionDrawer({
         </div>
       )}
     </Drawer>
+  );
+}
+
+/**
+ * The client links of a session. An agent's background service (the Codex
+ * daemon) sends the LLM calls of the program the user started and runs its
+ * commands, but it is not in that program's process tree: the calls are
+ * shown with the program's session, the rest with the service's session.
+ */
+function ClientLinks({ d, name, onSession }: { d: SessionDetail; name: string; onSession?: (id: string) => void }) {
+  const services = d.services ?? [];
+  const clients = d.clients ?? [];
+  if (services.length === 0 && clients.length === 0) return null;
+  const open = (l: SessionLink, label: string) =>
+    l.agent_session && onSession ? (
+      <button className="link" onClick={() => onSession(l.agent_session)}>
+        {label}
+      </button>
+    ) : (
+      label
+    );
+  return (
+    <>
+      {services.length > 0 && (
+        <p className="note" role="note">
+          A background service of {name} sent the LLM calls of this session. The commands that the service ran for this
+          session's conversation are in this session, with their file changes. The service's connections, and the
+          commands that Greywatch found no session for, are in the service's session:{" "}
+          {services.map((l, i) => (
+            <span key={l.session}>
+              {i > 0 && ", "}
+              {open(l, `${l.name || "process"} (pid ${l.pid})`)} <span className="muted">{fmtNum(l.calls)} calls</span>
+            </span>
+          ))}
+          . Greywatch linked the calls by the start time of this session.
+        </p>
+      )}
+      {clients.length > 0 && (
+        <p className="note" role="note">
+          This session has a background service of {name}. The LLM calls that it sent for other sessions, and the
+          commands that it ran for them, are shown with those sessions:{" "}
+          {clients.map((l, i) => (
+            <span key={l.session}>
+              {i > 0 && ", "}
+              {open(l, `${l.name || "process"} (pid ${l.pid})`)} <span className="muted">{fmtNum(l.calls)} calls</span>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </>
   );
 }
 

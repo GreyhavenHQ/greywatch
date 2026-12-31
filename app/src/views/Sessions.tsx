@@ -77,6 +77,7 @@ export function Sessions({ focus }: { focus?: Focus }) {
           at={session.at}
           onClose={closeSession}
           onConversation={setConv}
+          onSession={openSession}
           under={!!conv}
         />
       )}

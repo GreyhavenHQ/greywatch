@@ -192,7 +192,7 @@ func (s *Store) memberNodes(days []string, cond string, args []any, nodes map[st
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			n := &procNode{}
-			if err := rows.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON); err != nil {
+			if err := rows.Scan(&n.Session, &n.Root, &n.TS, &n.PID, &n.ParentSession, &n.Path, &n.argsJSON, &n.Thread); err != nil {
 				return err
 			}
 			in.node(n)

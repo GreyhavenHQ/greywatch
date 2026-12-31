@@ -868,6 +868,8 @@ export interface SessionDetail {
   flags: SessionFlag[];
   scope: ScopeFolder[];
   outside: SessionFlag[];
+  services: SessionLink[];
+  clients: SessionLink[];
 }
 
 export interface SessionFlag {
@@ -889,6 +891,14 @@ export interface SessionFsItem {
   session: string;
   pid: number;
   name: string;
+}
+
+export interface SessionLink {
+  session: string;
+  agent_session: string;
+  pid: number;
+  name: string;
+  calls: number;
 }
 
 export interface SessionPage {

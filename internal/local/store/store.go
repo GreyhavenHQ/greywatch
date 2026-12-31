@@ -104,6 +104,11 @@ type Store struct {
 	// RetagAgents; rootCache (session → root, "" = none) is guarded by it.
 	procMu    sync.Mutex
 	rootCache map[string]string
+	// threadRoots and svcAbove: thread_link.go. Guarded by procMu.
+	threadRoots map[threadKey]threadRoot
+	threadTos   map[string]bool // the sessions that a threadRoots entry goes to
+	svcAbove    map[string]string
+	threadGen   int64
 	// lookback caches the running agent trees of the days before a
 	// sessions range (lookback.go); a finished re-tag bumps lookbackGen.
 	lookback    lookbackCache
@@ -114,6 +119,9 @@ type Store struct {
 	// sessChanges counts agent sessions that started or ended since the
 	// last TakeSessionChanges (the live stream's "sessions").
 	sessChanges atomic.Int64
+	// links caches the clients of the agent services' conversations
+	// (client_link.go).
+	links clientLinks
 	// lost remembers the sessions whose lost exit is resolved (exits.go).
 	lost lostDone
 	// git caches the git folders of session start folders (scope.go).
@@ -587,9 +595,11 @@ func ensureHTTPPlain(db *sql.DB) error {
 
 // dissectedCacheCols are the prompt-cache columns of events_http_dissected
 // (the part of input_tokens the provider served from, and wrote to, its
-// cache). Day files written before them gain them when they open; their
-// rows read as 0.
-var dissectedCacheCols = []string{"cache_read_tokens", "cache_write_tokens"}
+// cache), and via_session: the strs id of the agent service that sent a
+// call stored with its client's session (client_link.go; NULL on every
+// other call). Day files written before them gain them when they open;
+// their rows read as 0 or NULL.
+var dissectedCacheCols = []string{"cache_read_tokens", "cache_write_tokens", "via_session"}
 
 func ensureCacheCols(db *sql.DB) error {
 	for _, c := range dissectedCacheCols {

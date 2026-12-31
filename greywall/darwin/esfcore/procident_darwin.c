@@ -33,6 +33,33 @@ static int64_t msg_ms(const es_message_t *m) {
     return (int64_t)m->time.tv_sec * 1000 + (int64_t)m->time.tv_nsec / 1000000;
 }
 
+// ESF_THREAD_ENV is procinfo.ThreadEnv with its '=': the one environment
+// variable that the identity record reads (the agent thread of a tool
+// command). ESF_THREAD_MAX bounds its value and ESF_ENV_MAX the variables
+// that are looked at.
+#define ESF_THREAD_ENV "CODEX_THREAD_ID="
+#define ESF_THREAD_MAX 64
+#define ESF_ENV_MAX 1024
+
+// exec_thread copies the value of ESF_THREAD_ENV in the exec's environment
+// to out ("" when it has none, or the value is too long).
+static void exec_thread(const es_event_exec_t *e, char out[ESF_THREAD_MAX + 1]) {
+    out[0] = '\0';
+    const size_t nl = sizeof(ESF_THREAD_ENV) - 1;
+    uint32_t n = es_exec_env_count(e);
+    if (n > ESF_ENV_MAX) n = ESF_ENV_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        es_string_token_t v = es_exec_env(e, i);
+        if (v.data == NULL || v.length <= nl || memcmp(v.data, ESF_THREAD_ENV, nl) != 0) continue;
+        size_t l = v.length - nl;
+        if (l <= ESF_THREAD_MAX) {
+            memcpy(out, v.data + nl, l);
+            out[l] = '\0';
+        }
+        return;
+    }
+}
+
 void esf_exec_ident(const void *msg) {
     const es_message_t *m = (const es_message_t *)msg;
     // m->process is the image before the exec: its session ends here (the
@@ -74,12 +101,14 @@ void esf_exec_ident(const void *msg) {
     // The working folder at the exec: message version >= 3.
     const char *cwd = "";
     if (m->version >= 3 && m->event.exec.cwd != NULL) cwd = ident_tok(m->event.exec.cwd->path);
+    char thread[ESF_THREAD_MAX + 1];
+    exec_thread(&m->event.exec, thread);
     esfOnExecIdent(audit_token_to_pid(p->audit_token), p->ppid,
                    audit_token_to_pidversion(p->audit_token), euid,
                    (char *)ident_tok(p->executable->path), (char *)ident_tok(p->signing_id),
                    (char *)ident_tok(p->team_id), cd, p->is_platform_binary ? 1 : 0,
                    p->codesigning_flags, args != NULL ? args : (char *)"", (int)len, (int)n, msg_ms(m),
-                   ppid, ppv, (char *)cwd);
+                   ppid, ppv, (char *)cwd, thread);
     free(args);
 }
 

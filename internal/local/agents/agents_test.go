@@ -175,3 +175,56 @@ func TestGlob(t *testing.T) {
 		}
 	}
 }
+
+func TestIsService(t *testing.T) {
+	s := NewSet(nil)
+	daemon := procinfo.Info{
+		Path: "/Users/a/.codex/packages/app-server-daemon/releases/0.180.0/bin/codex",
+		Args: []string{"codex", "app-server", "--listen", "unix://", "--managed-daemon"},
+	}
+	if id, _ := s.Match(daemon); id != "codex" || !s.IsService(id, daemon) {
+		t.Fatalf("the managed daemon is not a codex service (agent %q)", id)
+	}
+	for _, args := range [][]string{
+		{"codex"},
+		{"codex", "-m", "gpt-5"},
+		{"codex", "app-server", "daemon", "pid-update-loop"},
+		{"codex", "-c", "features.code_mode_host=true", "app-server", "--analytics-default-enabled"},
+		{"--managed-daemon"}, // argv[0] is not an argument
+	} {
+		if s.IsService("codex", procinfo.Info{Path: "/usr/local/bin/codex", Args: args}) {
+			t.Errorf("%q is a service", args)
+		}
+	}
+	if s.IsService("claude-code", daemon) || s.HasService("claude-code") || !s.HasService("codex") {
+		t.Error("only codex has a service")
+	}
+	// A user's entry cannot set a service.
+	c := NewSet([]Def{{ID: "custom:x", Name: "X", Match: []string{"x"}, service: []string{"*"}}})
+	if c.HasService("custom:x") {
+		t.Error("a custom entry has a service")
+	}
+}
+
+func TestThreadTime(t *testing.T) {
+	// The time is 2026-12-27 20:15:50.359 UTC.
+	if ms, ok := ThreadTime("01a2b925-2a57-70b3-883c-f454e3e96713"); !ok || ms != 0x01a2b9252a57 {
+		t.Fatalf("ThreadTime = %d, %v", ms, ok)
+	}
+	if ms, ok := ThreadTime("01A2B925-2A57-70B3-883C-F454E3E96713"); !ok || ms != 0x01a2b9252a57 {
+		t.Fatalf("upper case: %d, %v", ms, ok)
+	}
+	for _, id := range []string{
+		"", "guardian:01a2b925-2a57-70b3-883c-f454e3e96713",
+		"01a2b925-2a57-40b3-883c-f454e3e96713",  // version 4
+		"01a2b925-2a57-70b3-c83c-f454e3e96713",  // not the RFC variant
+		"01a2b925-2a57-70b3-883c-f454e3e9671",   // short
+		"01a2b925-2a57-70b3-883c-f454e3e9671g",  // not hex
+		"01a2b9252a57-70b3-883c-f454e3e96713xx", // hyphens in other places
+		"00000000-0000-7000-8000-000000000000",  // no time
+	} {
+		if _, ok := ThreadTime(id); ok {
+			t.Errorf("ThreadTime(%q) is ok", id)
+		}
+	}
+}

@@ -29,7 +29,13 @@ type Info struct {
 	Exe       string   `json:"exe,omitempty"`  // the LocalTag.Exe string of this process's frames, when known
 	// Cwd is the process's working folder: at exec, else at
 	// first sight; "" when unknown. Absolute, as the platform reports it.
-	Cwd     string `json:"cwd,omitempty"`
+	Cwd string `json:"cwd,omitempty"`
+	// Thread is the agent thread that the process runs for: the value of
+	// ThreadEnv in its environment at exec, "" when it has none. An agent
+	// that runs the tool commands of all its windows from one background
+	// process sets it on each command, so the store can tell which
+	// conversation a command belongs to.
+	Thread  string `json:"thread,omitempty"`
 	Started bool   `json:"started,omitempty"`
 	// ParentSession is the parent's Session: pid AND incarnation (macOS
 	// pidversion, elsewhere the start time), "" when unknown.
