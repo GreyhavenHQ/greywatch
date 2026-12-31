@@ -677,7 +677,9 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	// A refusal while the upload still runs, or any answer after the upload
 	// failed: the client gets the answer, and the connection ends with it,
 	// because the server does not take the rest of the body. Any other early
-	// answer goes along with the upload, which goes on to its end.
+	// answer goes along with the upload, which goes on to its end, unless the
+	// server ends the connection first (a redirect of a client that waits
+	// for 100 Continue): then that is a refusal too.
 	grace := time.Duration(0)
 	if resp.StatusCode >= http.StatusBadRequest {
 		grace = uploadEndTime
@@ -687,9 +689,16 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	if refused {
 		resp.Close = true
 	}
-	awaitSent := func() {
+	// answered: the answer's body was read to its end, so the server's
+	// connection is free to be watched.
+	awaitSent := func(answered bool) {
 		if sent {
 			return
+		}
+		if !refused && answered && x.serverLeft() {
+			// The answer is with the client already, so only the close
+			// tells it that the rest of the body has no reader.
+			refused = true
 		}
 		if refused {
 			// These end the send: its write fails, or its read times out.
@@ -708,7 +717,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	// The response hook gets the whole request, so with it an early answer
 	// waits for the end of the upload. Nothing sets this hook today.
 	if !refused && (resp.StatusCode == http.StatusSwitchingProtocols || GlobalMitmResponseHook != nil) {
-		awaitSent()
+		awaitSent(false)
 	}
 
 	ro.HTTP.StatusCode = resp.StatusCode
@@ -857,7 +866,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	}
 
 	if err == nil {
-		awaitSent()
+		awaitSent(true)
 	}
 	if err != nil {
 		err = fmt.Errorf("write response: %w", err)
@@ -901,7 +910,7 @@ func (h *Sniffer) httpRoundTrip(ctx context.Context, rw, cc io.ReadWriteCloser, 
 	}
 
 	if resp.ContentLength >= 0 {
-		close = resp.Close || x.err != nil
+		close = resp.Close || refused || x.err != nil
 	}
 
 	return

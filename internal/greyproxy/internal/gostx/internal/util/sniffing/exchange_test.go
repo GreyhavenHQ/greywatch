@@ -375,6 +375,42 @@ func TestEarlyAnswerKeepsTheUpload(t *testing.T) {
 	r.answer(t, 200, "ok")
 }
 
+// A server that answers early and closes takes no more of the body: the
+// client's connection ends too, also when the client sends nothing more and
+// the answer is no error (a redirect of a client that waits for 100
+// Continue).
+func TestEarlyAnswerOfAServerThatCloses(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status string
+		code   int
+		upload bool
+	}{
+		{"redirect, the client waits", "307 Temporary Redirect", 307, false},
+		{"redirect, the client sends", "307 Temporary Redirect", 307, true},
+		{"success, the client waits", "200 OK", 200, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := startRelayLimit(t, longLimit, func(c net.Conn, br *bufio.Reader) {
+				if _, err := http.ReadRequest(br); err != nil {
+					return
+				}
+				io.WriteString(c, "HTTP/1.1 "+tc.status+"\r\nLocation: /x\r\nContent-Length: 0\r\n\r\n")
+			})
+			r.send(t, "POST /up HTTP/1.1\r\nHost: example.com\r\nExpect: 100-continue\r\nContent-Length: 33554432\r\n\r\n")
+			r.answer(t, tc.code, "")
+			if tc.upload {
+				// The proxy reads it or ends the connection: no block.
+				_, _ = r.client.Write(make([]byte, 32<<20))
+			}
+			r.endsWithin(t, 5*denyDrainTime)
+			if i := r.recorded(t); i.StatusCode != tc.code {
+				t.Errorf("recorded %d", i.StatusCode)
+			}
+		})
+	}
+}
+
 // 100 Continue reaches a client that waits for it before it sends the body.
 func TestContinueIsPassedOn(t *testing.T) {
 	r := startRelay(t, func(c net.Conn, br *bufio.Reader) {

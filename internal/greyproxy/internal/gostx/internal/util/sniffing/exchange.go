@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -181,6 +182,32 @@ func (x *exchange) answer(rw io.Writer, req *http.Request) (*http.Response, erro
 		}
 		_ = xio.SetReadDeadline(x.cc, time.Time{})
 		return resp, nil
+	}
+}
+
+// serverLeft waits for the end of the send, and reports true when the server
+// ends its connection before that: it takes no more of the body. Call it only
+// when nothing else reads cc. A server has nothing to say here, so a byte
+// from it counts as the end.
+func (x *exchange) serverLeft() bool {
+	// Without a deadline the read could not be ended.
+	if _, ok := x.cc.(interface{ SetReadDeadline(time.Time) error }); !ok || x.sentWithin(0) {
+		return false
+	}
+	left := make(chan bool, 1)
+	go func() {
+		_, err := x.cc.Read(make([]byte, 1))
+		left <- !errors.Is(err, os.ErrDeadlineExceeded)
+	}()
+	select {
+	case <-x.sent:
+		// The connection goes to the next request: end the read.
+		_ = xio.SetReadDeadline(x.cc, time.Now())
+		gone := <-left
+		_ = xio.SetReadDeadline(x.cc, time.Time{})
+		return gone
+	case <-left:
+		return true
 	}
 }
 
