@@ -32,6 +32,22 @@ func Bypass(users *host.Users, notice func(uid uint32, n api.Notice)) netcap.Loc
 				notice(uid, api.Notice{TS: e.Since, Kind: "bypass_learned", Exe: e.Exe, Host: e.Host, Reason: string(e.Reason), Vars: e.Vars})
 			}
 		},
+		OnRetried: func(uid uint32, e bypass.Entry) {
+			if u := users.Get(uid); u != nil {
+				if err := u.Learn(e); err != nil {
+					logx.Logf(logx.Core, "learned bypass uid %d: %v", uid, err)
+				}
+			}
+		},
+		OnEnded: func(uid uint32, e bypass.Entry) {
+			u := users.Get(uid)
+			if u == nil {
+				return
+			}
+			if err := u.Forget(e.Exe, e.Host); err != nil {
+				logx.Logf(logx.Core, "learned bypass uid %d: %v", uid, err)
+			}
+		},
 	}
 }
 

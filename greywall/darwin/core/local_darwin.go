@@ -237,7 +237,8 @@ func learnedFor(uid uint32) *bypass.Learned {
 	defer learnedMu.Unlock()
 	l := learnedSets[uid]
 	if l == nil {
-		l = &bypass.Learned{}
+		// An entry for an AI host is tried again (bypass.Learned.Check).
+		l = &bypass.Learned{RetryHost: profile.IsAIHost}
 		learnedSets[uid] = l
 	}
 	return l
@@ -266,11 +267,51 @@ func learnedBypass(uid uint32, id engine.Identity, verified bool, host string, p
 	return true
 }
 
+// learnedCheck is learnedBypass for a TCP flow, which can be a retry of its
+// entry: retry not 0 means that the flow is intercepted to test the entry,
+// and that its result goes to onTLSAccepted or onTLSFailure.
+func learnedCheck(uid uint32, id engine.Identity, verified bool, host string, pid int) (bypassed bool, retry uint64) {
+	if host == "" {
+		return false, 0
+	}
+	l := learnedIfAny(uid)
+	if l == nil {
+		return false, 0
+	}
+	bypassed, retry = l.Check(bypass.Program(id, verified), host, time.Now(), func() bool { return hasCertVars(pid) })
+	if bypassed {
+		auditFlow(audit.BypassLearned, uid, id, host, "host on the learned bypass list")
+	}
+	return bypassed, retry
+}
+
+// onTLSAccepted records that the flow's program accepted our leaf (a bare
+// close of its next connections is then no rejection: bypass.AcceptedFor),
+// and ends the learned bypass that the flow was a retry of (retry). The
+// host app then removes the entry from its file. Only for a uid with a
+// local layer, as onTLSFailure.
+func onTLSAccepted(uid uint32, id engine.Identity, verified bool, host string, pid int, retry uint64) {
+	layer := localLayers.Get(uid)
+	if layer == nil {
+		return
+	}
+	e, ok := learnedFor(uid).Accepted(bypass.Program(id, verified), host, time.Now(), func() bool { return hasCertVars(pid) }, pid, retry)
+	if ok {
+		logf(catCore, "learned bypass of %s for %s ended: the program accepted interception", e.Exe, host)
+		auditBuf.Add(audit.Event{
+			Reason: audit.BypassLearned, Profile: layer.ProfileID(id), Exe: e.Exe, Host: host,
+			Code: bypass.CodeEnded, Detail: bypass.EndedDetail,
+		})
+	}
+}
+
 // onTLSFailure audits a failed MITM handshake and learns a bypass when the
 // failure says the client or server cannot be intercepted. Only a
 // uid with a local layer learns: its flows are the only ones the learned
-// bypass can relay, and its host app persists the entry.
-func onTLSFailure(uid uint32, id engine.Identity, verified bool, host string, side string, err error, pid int) {
+// bypass can relay, and its host app persists the entry. retry: the flow
+// was a retry of a learned entry (learnedCheck); the entry stays, and its
+// next retry moves.
+func onTLSFailure(uid uint32, id engine.Identity, verified bool, host string, side string, err error, pid int, retry uint64) {
 	f := bypass.Classify(side, err)
 	auditFlow(f.Reason, uid, id, host, f.Detail)
 	layer := localLayers.Get(uid)
@@ -280,11 +321,23 @@ func onTLSFailure(uid uint32, id engine.Identity, verified bool, host string, si
 	if f.Strikes > 0 {
 		f.Vars = hasCertVars(pid)
 	}
+	if retry != 0 {
+		if e, retried, changed := learnedFor(uid).Retried(bypass.Program(id, verified), host, f, time.Now(), retry); retried {
+			if changed {
+				logf(catCore, "learned bypass of %s for %s: retry failed (%s, %d rejected)", e.Exe, host, e.Reason, e.Tries)
+				auditBuf.Add(audit.Event{
+					Reason: audit.BypassLearned, Profile: layer.ProfileID(id), Exe: e.Exe, Host: host,
+					Code: bypass.CodeRetried, Detail: e.Detail(),
+				})
+			}
+			return
+		}
+	}
 	if e, ok := learnedFor(uid).Strike(bypass.Program(id, verified), host, f, time.Now()); ok {
 		// Exe is the entry's key: the host persists it as is.
 		auditBuf.Add(audit.Event{
 			Reason: audit.BypassLearned, Profile: layer.ProfileID(id), Exe: e.Exe, Host: host,
-			Code: 1, Detail: e.Detail(),
+			Code: bypass.CodeLearned, Detail: e.Detail(),
 		})
 	}
 }

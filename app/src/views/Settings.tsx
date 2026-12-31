@@ -5,7 +5,7 @@ import { ErrorLine } from "../components";
 import { asApiError, type Focus, lockChanged, useLiveEvery, useLoad, useLockRev } from "../hooks";
 import { Icon } from "../icons";
 import { saveOnLeave, Segmented } from "../ui";
-import { fmtClock, IS_MAC, settingsNote, THIS_COMPUTER, UNLOCK_PROMPT } from "../util";
+import { fmtClock, fmtNum, fmtWhen, IS_MAC, settingsNote, THIS_COMPUTER, UNLOCK_PROMPT } from "../util";
 import { AIModel, AISwitches } from "./AISettings";
 import { BodyCaptureSettings } from "./BodyCapture";
 import { FileReadsSettings } from "./FileReads";
@@ -263,6 +263,13 @@ export function Settings({ focus }: { focus?: Focus }) {
                   <span className="mono">{e.exe}</span> → {e.host} <span className="muted">({e.reason})</span>
                   {base.ca_env_session && !e.vars && e.reason !== "client_cert_requested" && (
                     <span className="muted"> – tried again when it starts with the certificate variables</span>
+                  )}
+                  {!!e.retry && (
+                    <span className="muted" title="Greywatch reads one connection of the app again. If the app accepts the certificate, this entry is removed.">
+                      {" "}
+                      – tested again after {fmtWhen(e.retry)}
+                      {e.tries ? ` (refused ${fmtNum(e.tries)} ${e.tries === 1 ? "time" : "times"})` : ""}
+                    </span>
                   )}
                 </li>
               ))}

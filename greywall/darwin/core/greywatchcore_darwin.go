@@ -157,6 +157,9 @@ type flowState struct {
 	// handshake (it wins over kex).
 	kex     atomic.Pointer[tlskex.Tracker]
 	mitmTLS atomic.Pointer[endpointwire.TLSInfo]
+	// bypassRetry: the flow is intercepted to test its learned bypass
+	// (shouldMITM); cleared by the first result.
+	bypassRetry atomic.Uint64
 
 	sniffer []byte // client bytes buffered while sniffing the destination name
 }
@@ -610,9 +613,13 @@ func (fs *flowState) shouldMITM(host, proto string) bool {
 	}
 	// A client that rejects the forged leaf (certificate pinning) breaks
 	// under interception; its learned (program, host) pair is passed through.
-	if learnedBypass(fs.uid, id, fs.getProfileCdhash() != "", host, fs.pid) {
+	// From time to time one flow of such a pair is intercepted again, to
+	// test the entry (bypass.Learned.Check).
+	bypassed, retry := learnedCheck(fs.uid, id, fs.getProfileCdhash() != "", host, fs.pid)
+	if bypassed {
 		return false
 	}
+	fs.bypassRetry.Store(retry)
 	return true
 }
 
@@ -662,8 +669,15 @@ func (fs *flowState) relayMITM() {
 		OnTLSFailure: func(side string, err error) {
 			id := fs.getProfile().engineIdentity()
 			host, _ := fs.getSniffed()
-			onTLSFailure(fs.uid, id, fs.getProfileCdhash() != "", host, side, err, fs.pid)
+			// One result per retry: a later failure of the flow is a new strike.
+			onTLSFailure(fs.uid, id, fs.getProfileCdhash() != "", host, side, err, fs.pid, fs.bypassRetry.Swap(0))
 		},
+	}
+	// The program accepted our leaf: a bare close of its next connections
+	// is no rejection, and a learned bypass that this flow tested ends.
+	f.OnTLSAccepted = func() {
+		host, _ := fs.getSniffed()
+		onTLSAccepted(fs.uid, fs.getProfile().engineIdentity(), fs.getProfileCdhash() != "", host, fs.pid, fs.bypassRetry.Swap(0))
 	}
 	if err := proxyEngine.Handle(context.Background(), client, f); err != nil {
 		logf(catCore, "flow %d mitm relay ended: %v", fs.id, err)

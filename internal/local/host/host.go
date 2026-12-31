@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/GreyhavenHQ/greywatch/internal/local/bypass"
+	"github.com/GreyhavenHQ/greywatch/internal/local/profile"
 	"github.com/GreyhavenHQ/greywatch/internal/local/seal"
 	"github.com/GreyhavenHQ/greywatch/internal/local/store"
 	"github.com/GreyhavenHQ/greywatch/internal/local/writer"
@@ -71,7 +72,8 @@ func (u *User) LearnedEntries() []bypass.Entry {
 	return bypass.Merge(nil, u.readLearned(), time.Now())
 }
 
-// Learn persists a newly learned entry, so a daemon restart keeps it.
+// Learn persists a newly learned entry, or an entry's state after a failed
+// retry, so a daemon restart keeps it.
 func (u *User) Learn(e bypass.Entry) error {
 	if e.Exe == "" || e.Host == "" {
 		return nil
@@ -79,6 +81,23 @@ func (u *User) Learn(e bypass.Entry) error {
 	u.learnMu.Lock()
 	defer u.learnMu.Unlock()
 	out, err := json.Marshal(bypass.Merge(u.readLearned(), []bypass.Entry{e}, time.Now()))
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(u.Dir, LearnedFile)
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, out, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// Forget removes the entry of (exe, host) from the persisted learned
+// bypass: a retry showed that the program accepts interception again.
+func (u *User) Forget(exe, host string) error {
+	u.learnMu.Lock()
+	defer u.learnMu.Unlock()
+	out, err := json.Marshal(bypass.Merge(bypass.Without(u.readLearned(), exe, host), nil, time.Now()))
 	if err != nil {
 		return err
 	}
@@ -208,7 +227,7 @@ func (us *Users) open(uid uint32) (*User, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); w.Run(ctx) }()
-	u := &User{UID: uid, Dir: dir, Store: st, Writer: w, Key: key, Learned: &bypass.Learned{}, cancel: cancel, done: done}
+	u := &User{UID: uid, Dir: dir, Store: st, Writer: w, Key: key, Learned: &bypass.Learned{RetryHost: profile.IsAIHost}, cancel: cancel, done: done}
 	u.Learned.Load(u.readLearned(), time.Now())
 	return u, nil
 }

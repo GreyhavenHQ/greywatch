@@ -176,7 +176,7 @@ func TestLearnedBypassFlow(t *testing.T) {
 	key := "team:TEAM123456:com.example.pinned"
 	t.Cleanup(func() { learnedFor(localUID).Load(nil, time.Now()) })
 
-	onTLSFailure(localUID, id, true, "api.pinned.test", "client", errors.New("remote error: tls: bad certificate"), 0)
+	onTLSFailure(localUID, id, true, "api.pinned.test", "client", errors.New("remote error: tls: bad certificate"), 0, 0)
 	if !learnedFor(localUID).Has(key, "api.pinned.test", time.Now()) {
 		t.Fatal("not learned")
 	}
@@ -217,15 +217,15 @@ func TestLearnedBypassIsolation(t *testing.T) {
 	bad := errors.New("remote error: tls: bad certificate")
 
 	// Ad-hoc (no team), and a broken signature that still names the team.
-	onTLSFailure(localUID, fake, true, "api.real.test", "client", bad, 0)
+	onTLSFailure(localUID, fake, true, "api.real.test", "client", bad, 0, 0)
 	forged := fake
 	forged.TeamID = "TEAM123456"
-	onTLSFailure(localUID, forged, false, "api.real.test", "client", bad, 0)
+	onTLSFailure(localUID, forged, false, "api.real.test", "client", bad, 0, 0)
 	if learnedBypass(localUID, real, true, "api.real.test", 0) {
 		t.Fatal("ad-hoc or unverified identity bypassed the team-signed app")
 	}
 	// Another user's failure.
-	onTLSFailure(otherUID, real, true, "api.real.test", "client", bad, 0)
+	onTLSFailure(otherUID, real, true, "api.real.test", "client", bad, 0, 0)
 	if learnedBypass(localUID, real, true, "api.real.test", 0) {
 		t.Fatal("another user's failure bypassed this user")
 	}
@@ -307,5 +307,75 @@ func TestVerifiedTag(t *testing.T) {
 	}
 	if verifiedTag(nil, false) != nil {
 		t.Fatal("nil tag")
+	}
+}
+
+// A learned entry for an AI host is tested again: a failed retry keeps the
+// entry and tells the host its new state; an accepted one removes it and
+// tells the host (code 2).
+func TestLearnedBypassRetry(t *testing.T) {
+	auditBuf.Drain()
+	withLocalLayer(t)
+	id := engine.Identity{Path: "/usr/local/bin/codex", SigningID: "codex", TeamID: "2DC432GLL2"}
+	key, host := "team:2DC432GLL2:codex", "chatgpt.com"
+	l := learnedFor(localUID)
+	t.Cleanup(func() { l.Load(nil, time.Now()) })
+	bad := errors.New("remote error: tls: bad certificate")
+	// Learned long enough ago that a retry is due.
+	l.Load([]bypass.Entry{{Exe: key, Host: host, Since: time.Now().Add(-time.Hour).UnixMilli(), Reason: audit.ClientAlert}}, time.Now())
+
+	// A UDP flow never is a retry; the first TCP flow is.
+	if !learnedBypass(localUID, id, true, host, 0) {
+		t.Fatal("the entry is not honored")
+	}
+	b, retry := learnedCheck(localUID, id, true, host, 0)
+	if b || retry == 0 {
+		t.Fatalf("no retry: bypassed %v retry %v", b, retry)
+	}
+	if b, r := learnedCheck(localUID, id, true, host, 0); !b || r != 0 {
+		t.Fatal("a second flow is not bypassed while the retry runs")
+	}
+	drainAuditEvents(t)
+
+	// The program rejects our leaf again.
+	onTLSFailure(localUID, id, true, host, "client", bad, 0, retry)
+	var state bypass.Entry
+	n := 0
+	for _, e := range drainAuditEvents(t) {
+		if e.Reason == audit.BypassLearned && e.Code == bypass.CodeRetried && e.Exe == key {
+			state = bypass.ParseDetail(e.Detail)
+			n++
+		}
+	}
+	if n != 1 || state.Tries != 1 || state.Retry <= time.Now().UnixMilli() {
+		t.Fatalf("failed retry: %d events, state %+v", n, state)
+	}
+	if b, r := learnedCheck(localUID, id, true, host, 0); !b || r != 0 {
+		t.Fatal("retried again at once")
+	}
+
+	// Its next retry is accepted: the entry ends.
+	e := state
+	e.Exe, e.Host, e.Since, e.Retry = key, host, time.Now().Add(-time.Hour).UnixMilli(), time.Now().Add(-time.Minute).UnixMilli()
+	l.Remove(key, host) // as after a restart: the idle time starts again
+	l.Load([]bypass.Entry{e}, time.Now())
+	if b, retry = learnedCheck(localUID, id, true, host, 0); b || retry == 0 {
+		t.Fatalf("no second retry: bypassed %v retry %v", b, retry)
+	}
+	drainAuditEvents(t)
+	onTLSAccepted(localUID, id, true, host, 0, retry)
+	ended := 0
+	for _, e := range drainAuditEvents(t) {
+		if e.Reason == audit.BypassLearned && e.Code == bypass.CodeEnded && e.Exe == key && e.Host == host {
+			ended++
+		}
+	}
+	if ended != 1 || l.Has(key, host, time.Now()) {
+		t.Fatalf("accepted retry: %d events, entry stays %v", ended, l.Has(key, host, time.Now()))
+	}
+	// A report of another flow changes nothing.
+	onTLSAccepted(localUID, id, true, host, 0, 0)
+	if evs := drainAuditEvents(t); len(evs) != 0 {
+		t.Fatalf("unexpected audit: %+v", evs)
 	}
 }

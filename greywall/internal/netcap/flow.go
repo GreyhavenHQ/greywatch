@@ -82,6 +82,9 @@ type flow struct {
 	// handshake (it wins over kex).
 	kex     atomic.Pointer[tlskex.Tracker]
 	mitmTLS atomic.Pointer[endpointwire.TLSInfo]
+	// bypassRetry: the flow is intercepted to test its learned bypass
+	// (learnedBypass); cleared by the first result.
+	bypassRetry atomic.Uint64
 
 	identityDone chan struct{}
 	identityOnce sync.Once
@@ -342,6 +345,7 @@ func (f *flow) relayMITM() {
 	fl.OnTLSFailure = func(side string, err error) {
 		f.onTLSFailure(fl.Identity, host, side, err)
 	}
+	fl.OnTLSAccepted = func() { f.onTLSAccepted(fl.Identity, host) }
 	if err := f.c.eng.Handle(f.dialContext(), client, fl); err != nil && !errors.Is(err, io.EOF) {
 		logx.Logf(logx.Core, "flow %d mitm relay ended: %v", f.id, err)
 	}

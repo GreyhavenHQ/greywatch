@@ -235,6 +235,9 @@ func (e *Engine) Handle(ctx context.Context, client net.Conn, f Flow) (err error
 	if f.OnTLSFailure != nil {
 		ctx = mitm.WithTLSFailureHook(ctx, f.OnTLSFailure)
 	}
+	if f.OnTLSAccepted != nil {
+		ctx = mitm.WithTLSAcceptedHook(ctx, f.OnTLSAccepted)
+	}
 	if f.OnTLSInfo != nil || onTx != nil {
 		ctx = mitm.WithTLSInfoHook(ctx, func(in *endpointwire.TLSInfo) {
 			kex.Store(in)

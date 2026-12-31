@@ -92,11 +92,11 @@ func TestLearnedBypassByProcess(t *testing.T) {
 	}
 	id := engine.Identity{Path: "/usr/local/bin/python3"}
 	bad := errors.New("remote error: tls: unknown certificate authority")
-	onTLSFailure(localUID, id, false, "api.test", "client", bad, old)
+	onTLSFailure(localUID, id, false, "api.test", "client", bad, old, 0)
 	if !learnedBypass(localUID, id, false, "api.test", old) || learnedBypass(localUID, id, false, "api.test", fresh) {
 		t.Fatal("after a failure without the variables")
 	}
-	onTLSFailure(localUID, id, false, "api.test", "client", bad, fresh)
+	onTLSFailure(localUID, id, false, "api.test", "client", bad, fresh, 0)
 	if !learnedBypass(localUID, id, false, "api.test", fresh) {
 		t.Fatal("a program that fails with them too is tried for ever")
 	}
@@ -106,7 +106,7 @@ func TestLearnedBypassByProcess(t *testing.T) {
 			last = e.Detail
 		}
 	}
-	if _, vars := bypass.ParseDetail(last); !vars {
+	if !bypass.ParseDetail(last).Vars {
 		t.Fatalf("the host is not told: %q", last)
 	}
 }

@@ -345,6 +345,8 @@ export interface Entry {
   since: number;
   reason: string;
   vars?: boolean;
+  retry?: number;
+  tries?: number;
 }
 
 export interface Error {
