@@ -391,7 +391,7 @@ func TestMITMHandler_PerRequestHostGate(t *testing.T) {
 	})
 	// Gate admits *.claude.ai, denies everything else.
 	gate := func(host string) bool { return strings.HasSuffix(host, ".claude.ai") }
-	h := mitmHandler("1.2.3.4", 443, "api.claude.ai", "boot:1:1", gate, upstream, nil)
+	h := mitmHandler("1.2.3.4", 443, "api.claude.ai", "boot:1:1", 0, gate, upstream, nil)
 
 	for _, host := range []string{"api.claude.ai", "telemetry.evil.com"} {
 		req := httptest.NewRequest(http.MethodGet, "https://"+host+"/x", nil)
@@ -445,7 +445,7 @@ func TestServeQUICMITM_EndToEnd(t *testing.T) {
 	}
 	mitmAddr := pc.LocalAddr().(*net.UDPAddr)
 	go func() {
-		_ = serveQUICMITM(pc, "127.0.0.1", 443, "api.anthropic.com", "boot:5:5",
+		_ = serveQUICMITM(pc, "127.0.0.1", 443, "api.anthropic.com", "boot:5:5", 0,
 			func(string) bool { return true }, upstream, nil)
 	}()
 	t.Cleanup(func() { _ = pc.Close() })
@@ -527,7 +527,7 @@ func TestServeQUICMITM_LargeResponseNotTruncated(t *testing.T) {
 	}
 	mitmAddr := pc.LocalAddr().(*net.UDPAddr)
 	go func() {
-		_ = serveQUICMITM(pc, "127.0.0.1", 443, "api.anthropic.com", "boot:5:5",
+		_ = serveQUICMITM(pc, "127.0.0.1", 443, "api.anthropic.com", "boot:5:5", 0,
 			func(string) bool { return true }, upstream, nil)
 	}()
 	t.Cleanup(func() { _ = pc.Close() })

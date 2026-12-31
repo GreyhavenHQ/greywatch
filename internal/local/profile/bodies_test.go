@@ -250,3 +250,62 @@ func TestAllReadsSwitch(t *testing.T) {
 		t.Fatalf("disabled: %+v", c)
 	}
 }
+
+func TestMaxBodyBytes(t *testing.T) {
+	for in, want := range map[string]int{
+		`{"version":1}`:                           DefaultMaxBodyBytes,
+		`{"version":1,"max_body_bytes":1048576}`:  1 << 20,
+		`{"version":1,"max_body_bytes":2097152}`:  LimitMaxBodyBytes,
+		`{"version":1,"max_body_bytes":2097153}`:  0,
+		`{"version":1,"max_body_bytes":262143}`:   0,
+		`{"version":1,"max_body_bytes":-1}`:       0,
+		`{"version":1,"max_body_bytes":"262144"}`: 0,
+	} {
+		f, err := Parse([]byte(in))
+		if want == 0 {
+			if err == nil {
+				t.Errorf("%s: accepted", in)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+			continue
+		}
+		l, err := Compile(f, Options{Home: "/h"})
+		if err != nil || l.MaxBodyBytes() != want {
+			t.Errorf("%s: layer has %d (%v), want %d", in, l.MaxBodyBytes(), err, want)
+		}
+	}
+	if n := (*Layer)(nil).MaxBodyBytes(); n != DefaultMaxBodyBytes {
+		t.Errorf("nil layer: %d", n)
+	}
+}
+
+func TestSetMaxBodyBytes(t *testing.T) {
+	size := func(n int) BodyCapturePut { return BodyCapturePut{MaxBodyBytes: &n} }
+	base := []byte(`{"version":1,"sensitive_paths":["~/secrets"]}`)
+	big, err := SetBodyCapture(base, size(2<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := BodyCaptureOf(big); err != nil || c.MaxBodyBytes != 2<<20 {
+		t.Fatalf("after the edit: %+v, %v", c, err)
+	}
+	if !strings.Contains(string(big), "~/secrets") {
+		t.Errorf("the edit lost a key: %s", big)
+	}
+	// The default is not written.
+	back, err := SetBodyCapture(big, size(DefaultMaxBodyBytes))
+	if err != nil || strings.Contains(string(back), "max_body_bytes") {
+		t.Errorf("back to the default: %s, %v", back, err)
+	}
+	if _, err := SetBodyCapture(base, size(3<<20)); err == nil {
+		t.Error("3 MiB accepted")
+	}
+	// A smaller limit records less: it does not ride on a grace, unless the
+	// grace's confirmation started from it.
+	if !CaptureKeeps(big, back, nil) || CaptureKeeps(back, big, nil) || !CaptureKeeps(back, big, [][]byte{base}) {
+		t.Error("CaptureKeeps: a larger limit keeps, a smaller one does not")
+	}
+}

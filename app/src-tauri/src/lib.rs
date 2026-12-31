@@ -78,6 +78,7 @@ pub fn run() {
             api::home_dir,
             usage::app_usage,
             api::save_audit_export,
+            api::save_traffic_export,
             ai::ai_run,
             ai::ai_cancel,
             ai::ai_models,

@@ -28,6 +28,7 @@ func (fs *flowState) startPlain(host, proto string, ld profile.FlowDecision) {
 	tap := plainhttp.NewTap(plainhttp.Options{
 		ContentTypes: plainhttp.DefaultContentTypes, // the engine config's allowlist
 		DefaultHost:  host,
+		MaxBodyBytes: l.MaxBodyBytes(),
 		// Bodies as for TLS: the owner's profile wants this
 		// host's bodies.
 		Bodies: func(h string) bool {

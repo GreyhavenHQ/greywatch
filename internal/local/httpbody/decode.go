@@ -26,12 +26,18 @@ const maxLayers = 5
 
 // Decode undoes the Content-Encoding of a captured body (h: the message's
 // headers). It returns the decoded bytes and what was decoded ("gzip",
-// "br, partial" for a body cut by the capture cap, "" when nothing was
+// "br, partial" for a body cut by the capture cap or at maxDecoded, "" when nothing was
 // encoded); a body that cannot be decoded comes back as captured, with the
 // reason in the second value.
 func Decode(body []byte, h map[string][]string) ([]byte, string) {
 	return decodeBody(body, h)
 }
+
+// Partial reports whether Decode's second value names decoded bytes that are
+// not the whole body: the capture cap or maxDecoded cut them.
+func Partial(enc string) bool { return strings.HasSuffix(enc, partialMark) }
+
+const partialMark = ", partial"
 
 func decodeBody(body []byte, h map[string][]string) ([]byte, string) {
 	encs := contentEncodings(h)
@@ -52,7 +58,7 @@ func decodeBody(body []byte, h map[string][]string) ([]byte, string) {
 	}
 	enc := strings.Join(encs, ", ")
 	if partial {
-		enc += ", partial"
+		enc += partialMark
 	}
 	return out, enc
 }

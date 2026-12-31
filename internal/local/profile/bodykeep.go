@@ -88,6 +88,10 @@ func CaptureKeeps(after, cur []byte, refs [][]byte) bool {
 			all = append(all, f)
 		}
 	}
+	// A smaller limit cuts bodies that were kept whole.
+	if !slices.ContainsFunc(all, func(f *File) bool { return a.BodyLimit() >= f.BodyLimit() }) {
+		return false
+	}
 	keeps := func(now captured, of func(*File) (captured, bool)) bool {
 		var bodies, reads bool
 		for _, f := range all {

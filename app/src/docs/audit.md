@@ -100,7 +100,7 @@ The list of reasons is fixed. A reason has the same meaning on each computer and
 | Reason | Meaning |
 |---|---|
 | `body_content_type` | Greywatch did not keep the body, because it does not capture this content type. |
-| `body_over_cap` | The body was larger than the limit. Greywatch kept the first part. |
+| `body_over_cap` | The body was larger than the limit (Settings → Body capture → **Maximum body size**). Greywatch kept the first part. |
 | `no_dissector` | A request to an AI service that Greywatch could not read as a conversation. |
 | `dissect_error` | Greywatch tried to read the request as a conversation and failed. |
 | `plain_http_stopped` | The reader of an HTTP connection without TLS stopped. Later requests on this connection are not recorded. |

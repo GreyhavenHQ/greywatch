@@ -414,6 +414,9 @@ func (i *Interceptor) HandleTLS(ctx context.Context, client net.Conn, dialUpstre
 	}
 	if onTx != nil {
 		cap := i.capture
+		if n, _ := ctx.Value(maxBodyKey{}).(int); n > 0 {
+			cap.MaxBodyBytes = n
+		}
 		s.OnHTTPRoundTrip = func(info sniffing.HTTPRoundTripInfo) {
 			tx := Transaction{
 				Host:       info.Host,
@@ -512,6 +515,15 @@ type TLSFailureHook = sniffing.TLSFailureHook
 // WithTLSFailureHook returns ctx carrying hook; HandleTLS calls it.
 func WithTLSFailureHook(ctx context.Context, hook TLSFailureHook) context.Context {
 	return sniffing.WithTLSFailureHook(ctx, hook)
+}
+
+type maxBodyKey struct{}
+
+// WithMaxBodyBytes returns ctx with the capture limit of this connection's
+// bodies, in place of CaptureConfig.MaxBodyBytes; n <= 0 changes nothing. The
+// recorder keeps sniffing.MaxBodySize at most.
+func WithMaxBodyBytes(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, maxBodyKey{}, n)
 }
 
 // TLSInfoHook receives the key exchange of an intercepted connection's

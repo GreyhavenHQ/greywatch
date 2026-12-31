@@ -48,8 +48,12 @@ type BodyCapture struct {
 	ReadsOff []string `json:"reads_off"`
 	// DefaultDisabled: the default profile is off (default_profile.disabled),
 	// so AllReads and AllBodies have no effect.
-	DefaultDisabled bool      `json:"default_disabled,omitempty"`
-	Apps            []BodyApp `json:"apps"`
+	DefaultDisabled bool `json:"default_disabled,omitempty"`
+	// MaxBodyBytes is the most that is kept of one body (File.BodyLimit). It is
+	// always sent; omitempty makes it optional in the app, because a host from
+	// before this setting does not send it.
+	MaxBodyBytes int       `json:"max_body_bytes,omitempty"`
+	Apps         []BodyApp `json:"apps"`
 	// App (capture.get with a session): the id of the app in Apps whose
 	// profile owns that process (first match), "" when none does.
 	App string `json:"app,omitempty"`
@@ -77,6 +81,8 @@ type BodyCapturePut struct {
 	AllBodies *bool `json:"all_bodies,omitempty"`
 	// AllReads sets the default profile's fs_reads (nil: as is).
 	AllReads *bool `json:"all_reads,omitempty"`
+	// MaxBodyBytes sets the most that is kept of one body (nil: as is).
+	MaxBodyBytes *int `json:"max_body_bytes,omitempty"`
 	// Remove turns these apps off (ids from BodyCapture.Apps).
 	Remove []string `json:"remove,omitempty"`
 }
@@ -147,6 +153,7 @@ func BodyCaptureOf(data []byte) (BodyCapture, error) {
 	out := BodyCapture{
 		AllBodies: f.Default.CaptureAllBodies, AllReads: f.Default.FsReads,
 		DefaultDisabled: f.Default.Disabled, ReadsOff: []string{}, Apps: []BodyApp{},
+		MaxBodyBytes: f.BodyLimit(),
 	}
 	follow := readsFollowers(data)
 	for _, p := range f.Profiles {
@@ -196,7 +203,8 @@ func readsFollowers(data []byte) map[string]bool {
 
 // SetBodyCapture returns data with put applied: all_bodies (when given)
 // sets the default profile's capture_all_bodies, all_reads its fs_reads
-// (and that of each bodies: profile the switch added); each app in Remove is
+// (and that of each bodies: profile the switch added), max_body_bytes the
+// file's body size limit; each app in Remove is
 // turned off: a bodies: profile that still holds only what the switch put
 // in is removed, any other profile keeps everything with capture_bodies
 // off. An app in Remove without body capture now is ErrUnknownApp. The
@@ -242,6 +250,14 @@ func SetBodyCapture(data []byte, put BodyCapturePut) ([]byte, error) {
 			if err := top.setObject("default_profile", def); err != nil {
 				return nil, err
 			}
+		}
+	}
+	if n := put.MaxBodyBytes; n != nil {
+		// The default is not written, so a file without the setting stays so.
+		if *n == DefaultMaxBodyBytes {
+			top.del("max_body_bytes")
+		} else {
+			top.set("max_body_bytes", json.RawMessage(strconv.Itoa(*n)))
 		}
 	}
 	profiles, err := top.profiles()

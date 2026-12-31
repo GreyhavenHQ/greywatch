@@ -72,9 +72,9 @@ func captureQUICTxn(req *http.Request, reqBody []byte, reqSink *captureSink, res
 }
 
 // mitmHandler is the shared HTTP/3 handler capturing into this process.
-// capture is the per-request host gate.
-func mitmHandler(dstIP string, dstPort int, sni, sessionID string, capture func(host string) bool, upstream http.RoundTripper, kex *quic.Kex) http.Handler {
-	return quic.Handler(dstIP, dstPort, sni, capture, nil, func(tx quic.Transaction) {
+// maxBody caps each captured body; capture is the per-request host gate.
+func mitmHandler(dstIP string, dstPort int, sni, sessionID string, maxBody int, capture func(host string) bool, upstream http.RoundTripper, kex *quic.Kex) http.Handler {
+	return quic.Handler(dstIP, dstPort, sni, maxBody, capture, nil, func(tx quic.Transaction) {
 		captureQUICTxn(tx.Request, tx.RequestBody, tx.RequestSink, tx.Response, tx.ResponseBody, dstIP, dstPort, sessionID, tx.Duration, kex.Info())
 	}, upstream, func(format string, args ...any) { logf(catCore, format, args...) })
 }
@@ -89,7 +89,7 @@ func newQUICUpstream(dstIP string, dstPort int, sni string, boundIf uint32, onTL
 
 // serveQUICMITM terminates the client's QUIC connection with leaves from the
 // in-memory CA and serves the capturing handler. Blocks until clientPC closes.
-func serveQUICMITM(clientPC net.PacketConn, dstIP string, dstPort int, sni, sessionID string, capture func(host string) bool, upstream http.RoundTripper, kex *quic.Kex) error {
+func serveQUICMITM(clientPC net.PacketConn, dstIP string, dstPort int, sni, sessionID string, maxBody int, capture func(host string) bool, upstream http.RoundTripper, kex *quic.Kex) error {
 	pem := mitmCA.Load()
 	if pem == nil {
 		return fmt.Errorf("quic mitm: CA not set")
@@ -98,5 +98,5 @@ func serveQUICMITM(clientPC net.PacketConn, dstIP string, dstPort int, sni, sess
 	if err != nil {
 		return err
 	}
-	return quic.Serve(clientPC, ca, sni, mitmHandler(dstIP, dstPort, sni, sessionID, capture, upstream, kex))
+	return quic.Serve(clientPC, ca, sni, mitmHandler(dstIP, dstPort, sni, sessionID, maxBody, capture, upstream, kex))
 }
