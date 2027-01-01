@@ -43,7 +43,7 @@ objc2 = "=0.6.5"
 dbus-secret-service = { version = "=4.2.0", features = ["crypto-rust"] }
 # Whether the session has a tray host (tray.rs); already in Cargo.lock
 # through the single-instance plugin.
-zbus = { version = "=5.19.2", default-features = false, features = ["blocking-api", "async-io"] }
+zbus = { version = "=5.19.3", default-features = false, features = ["blocking-api", "async-io"] }
 
 # One app per user: a second start (the Linux tray or menu) opens the
 # running app's window instead of a second app. macOS does that itself.
