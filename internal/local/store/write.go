@@ -167,7 +167,14 @@ func (s *Store) Write(b *Batch) error {
 	netDays := byDay(len(b.Net), func(i int) int64 { return b.Net[i].TS })
 	for _, day := range slices.Sorted(maps.Keys(netDays)) {
 		idx := netDays[day]
-		if err := s.inTx(day, KindNet, func(f *dayFile, tx *sql.Tx) error { return s.writeNet(f, tx, b.Net, idx) }); err != nil {
+		var conns []connRef
+		if err := s.inTx(day, KindNet, func(f *dayFile, tx *sql.Tx) error {
+			conns = conns[:0]
+			return s.writeNet(f, tx, b.Net, idx, &conns)
+		}); err != nil {
+			return err
+		}
+		if err := s.rebaseConns(day, conns); err != nil {
 			return err
 		}
 	}
@@ -317,7 +324,9 @@ func domainID(r *NetRow, id int64) int64 {
 	return id
 }
 
-func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int) error {
+// writeNet stores the net rows idx of a day. It adds to refs the
+// connections with a conn_id whose row it wrote (for rebaseConns).
+func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int, refs *[]connRef) error {
 	in, err := newInterner(f, tx)
 	if err != nil {
 		return err
@@ -384,6 +393,11 @@ func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int) error
 	}
 	if err := s.writeConns(f, tx, conns); err != nil {
 		return err
+	}
+	for k, v := range conns {
+		if !strings.HasPrefix(k.conn, "#") { // "#<id>" is a name in this file only
+			*refs = append(*refs, connRef{v.session, k.conn})
+		}
 	}
 	up, err := tx.Prepare(`INSERT INTO net_rollup(minute,app,domain,n,bytes_in,bytes_out) VALUES(?,?,?,?,?,?)
 		ON CONFLICT DO UPDATE SET n=n+excluded.n, bytes_in=bytes_in+excluded.bytes_in, bytes_out=bytes_out+excluded.bytes_out`)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -359,6 +360,80 @@ func (s *Store) writeConns(f *dayFile, tx *sql.Tx, c connRollup) error {
 		if _, err := up.Exec(k.session, k.conn, nz(v.domain), nullable(v.ip), nz(v.exe), v.first, v.last, v.opened,
 			max(v.bytesOut, baseOut), max(v.bytesIn, baseIn), baseOut, baseIn); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// connRef names a connection with a conn_id: its session and the id.
+type connRef struct{ session, conn string }
+
+// rebaseConns corrects the rows of later days after conns got frames in
+// day. A connection's row of a day starts from its totals of the newest
+// earlier day that has it (base_*, see writeConns). When a frame of that
+// earlier day comes after the later row exists (a frame of the day before
+// midnight in a later batch, or a heartbeat frame after the close frame),
+// those totals grew and the later row's start is too low: the difference
+// counted in the two days. The start of the first later row of each
+// connection goes up to the new totals, not above the row's own totals.
+//
+// Usual writes are for the newest day and read nothing here.
+func (s *Store) rebaseConns(day string, conns []connRef) error {
+	if len(conns) == 0 || day >= s.DayOf(time.Now().UnixMilli()) {
+		return nil
+	}
+	days, err := s.Days()
+	if err != nil {
+		return err
+	}
+	slices.Sort(days)
+	left := map[connRef][2]int64{}
+	for _, d := range days {
+		if d <= day {
+			continue
+		}
+		if len(left) == 0 { // the first later day: now read the totals
+			for _, c := range conns {
+				out, in, ok, err := s.connTotals(day, c.session, c.conn)
+				if err != nil {
+					return err
+				}
+				if ok {
+					left[c] = [2]int64{out, in}
+				}
+			}
+			if len(left) == 0 {
+				return nil
+			}
+		}
+		var have []connRef
+		for c := range left {
+			if _, _, ok, err := s.connTotals(d, c.session, c.conn); err != nil {
+				return err
+			} else if ok {
+				have = append(have, c)
+			}
+		}
+		if len(have) > 0 {
+			err := s.inTx(d, KindNet, func(_ *dayFile, tx *sql.Tx) error {
+				for _, c := range have {
+					t := left[c]
+					if _, err := tx.Exec(`UPDATE net_conns SET base_out = MIN(bytes_out, MAX(base_out, ?)), base_in = MIN(bytes_in, MAX(base_in, ?))
+						WHERE session = (SELECT id FROM strs WHERE s = ?) AND conn = ?`, t[0], t[1], c.session, c.conn); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			for _, c := range have {
+				delete(left, c)
+			}
+			if len(left) == 0 {
+				return nil
+			}
 		}
 	}
 	return nil

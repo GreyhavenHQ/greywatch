@@ -590,3 +590,34 @@ func TestOpenConnectionEventTimes(t *testing.T) {
 		t.Fatalf("first %d last %d, want %d", first, last, want)
 	}
 }
+
+// A frame of the day before that comes after the next day has the
+// connection (a heartbeat frame can come after the close frame): the bytes
+// count once.
+func TestOpenConnectionLateFrame(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	t0 := time.Date(2026, 11, 20, 23, 50, 0, 0, utc)
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(time.Minute), t0, "z:1:1", "c1", 100)}})
+	end := liveEv(t0.Add(15*time.Minute), t0, "z:1:1", "c1", 200)
+	end.Phase = "close"
+	mustWrite(t, s, &Batch{Net: []NetRow{end}})
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(5*time.Minute), t0, "z:1:1", "c1", 150)}})
+	if got := sentBy(t, s, "z:1:1"); got != 200 {
+		t.Fatalf("sent %d, want 200", got)
+	}
+	// A late frame with more bytes than the next day has (out of order
+	// totals do not occur, but the next day must not go below 0).
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(6*time.Minute), t0, "z:1:1", "c1", 260)}})
+	if got := sentBy(t, s, "z:1:1"); got != 260 {
+		t.Fatalf("sent %d, want 260", got)
+	}
+	// A connection with no conn_id of the day before does not change a
+	// connection of the next day.
+	a := netEv(t0.Add(16*time.Minute), "y:1:1", "", "a.example", "1.1.1.1", 70, 0)
+	b := netEv(t0.Add(2*time.Minute), "y:1:1", "", "a.example", "1.1.1.1", 500, 0)
+	mustWrite(t, s, &Batch{Net: []NetRow{a}})
+	mustWrite(t, s, &Batch{Net: []NetRow{b}})
+	if got := sentBy(t, s, "y:1:1"); got != 570 {
+		t.Fatalf("no conn_id: sent %d, want 570", got)
+	}
+}
