@@ -16,8 +16,11 @@ const MaxFrameBytes = 1 << 20
 // NetEventKind is the only event kind the net stream carries.
 const NetEventKind = "net"
 
-// NetEventFrame is one network event frame: one frame for a connection,
-// written when it closes.
+// NetEventFrame is one network event frame. A connection's frames share its
+// ConnID and carry its byte totals so far: the "close" frame at its end,
+// and before it, for a connection that stays open, an "open" frame and
+// "update" frames (see Payload.Phase). A short connection has the close
+// frame only. A frame with no ConnID is a connection of its own.
 type NetEventFrame struct {
 	Seq       int64           `json:"seq"`
 	TS        int64           `json:"ts"` // event time, Unix millis UTC
@@ -43,7 +46,7 @@ type NetEventPayload struct {
 	BytesOut   int64  `json:"bytes_out"`
 	DurationMs int64  `json:"duration_ms"`
 	Result     string `json:"result"`          // "observe": the local outcome is in LocalTag.Result
-	Phase      string `json:"phase,omitempty"` // "close", or empty
+	Phase      string `json:"phase,omitempty"` // "open" | "update" | "close"; empty: as "close"
 }
 
 // HTTPTxnKind is the event kind for decrypted HTTP round-trips (only present

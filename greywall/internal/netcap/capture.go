@@ -189,7 +189,9 @@ type Capture struct {
 
 	stop     chan struct{}
 	stopOnce sync.Once
-	state    atomic.Pointer[State]
+	// run names this Capture in the conn_id of its flows (connID).
+	run   int64
+	state atomic.Pointer[State]
 
 	// The per-uid local layer source, and the
 	// sessions of flows it matched (for tagging transactions). local.go.
@@ -225,6 +227,7 @@ func New(opts Options, resolver attribution.Resolver, procs Processes, plat Plat
 		udpFlows:    map[uint64]*udpFlow{},
 		identitySem: make(chan struct{}, 8),
 		stop:        make(chan struct{}),
+		run:         time.Now().Unix(),
 	}
 	c.logData.Store(opts.LogData)
 	c.bypass.Store(mitm.NewBypassList(nil))
@@ -244,7 +247,7 @@ func (c *Capture) Options() Options { return c.opts }
 // Engine exposes the embedded engine (tests, status).
 func (c *Capture) Engine() *engine.Engine { return c.eng }
 
-// Start brings up the OS plumbing.
+// Start brings up the OS plumbing and the heartbeat of the open flows.
 func (c *Capture) Start() error {
 	if c.plat != nil {
 		if err := c.plat.Start(c); err != nil {
@@ -253,6 +256,7 @@ func (c *Capture) Start() error {
 			return err
 		}
 	}
+	go c.heartbeatLoop()
 	c.setState(State{Phase: "active", RulesetPresent: true})
 	logx.Logf(logx.Core, "transparent proxy active on :%d (attribution=%s)", c.opts.ProxyPort, c.attributionName())
 	return nil

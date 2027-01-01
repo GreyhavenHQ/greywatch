@@ -115,6 +115,8 @@ type flowState struct {
 	done      chan struct{}
 	closeOnce sync.Once
 	emitOnce  sync.Once // guards the single close-time net event
+	connID    string    // names the connection in its net events
+	beat      netBeat   // the heartbeat's state (netlifecycle_darwin.go)
 
 	clientDone     chan struct{} // host signals the client half-closed (EOF)
 	clientDoneOnce sync.Once
@@ -263,6 +265,7 @@ func gw_init() {
 	// NE extensions run under a tight memory budget; keep the Go runtime lean.
 	debug.SetGCPercent(20)
 	initEngine()
+	startNetHeartbeat()
 }
 
 //export gw_set_write_cb
@@ -403,6 +406,7 @@ func gw_flow_open(flowID C.uint64_t, token *C.uint8_t, tokenLen C.int, host *C.c
 
 	fs := &flowState{
 		id:           uint64(flowID),
+		connID:       netConnID("t", uint64(flowID)),
 		dstIP:        dstIP,
 		dstPort:      dstPort,
 		openedAt:     time.Now(),
@@ -971,30 +975,34 @@ func (fs *flowState) emitFlowEvent(host, proto string) {
 	}
 }
 
-// emitNetEvent buffers the flow's net event for the app to stamp with a
-// durable seq and store: one frame per connection, at its close. A flow the
-// local layer did not match produces nothing. The frame carries no seq (the
-// app owns it); its Result is always "observe", and a local rule's outcome
-// rides the tag (netLocalTag). The callers guard with emitOnce.
+// emitNetEvent buffers a net event of the flow for the app to stamp with a
+// durable seq and store, and reports whether it did. phase is "close" at
+// the flow's end (the callers guard with emitOnce), and "open" or "update"
+// from the heartbeat while the flow is open: those frames have the byte
+// totals so far, and a later frame with the same conn_id replaces them. A
+// flow the local layer did not match produces nothing. The frame carries no
+// seq (the app owns it); its Result is always "observe", and a local rule's
+// outcome rides the tag (netLocalTag).
 //
 // Byte accounting covers both relay paths: the passthrough pumps and the MITM
 // clientConn each feed bytesIn/bytesOut for their own flows (a flow uses one path
 // or the other, never both), so the counts are wire bytes in either case.
-func (fs *flowState) emitNetEvent() {
+func (fs *flowState) emitNetEvent(phase string) bool {
 	if proxyEngine == nil {
-		return
+		return false
 	}
 	host, _ := fs.getSniffed()
 	ld, _ := fs.getLocal()
 	local := netLocalTag(ld, fs.getProfile().engineIdentity(), fs.uid, fs.getProfileCdhash() != "")
 	if local == nil {
-		return
+		return false
 	}
 	local.TLS = fs.tlsInfo() // the key exchange, device-only
-	appendNetEvent(endpointwire.NetEventFrame{
+	return appendNetEvent(endpointwire.NetEventFrame{
 		TS:        time.Now().UnixMilli(),
 		Kind:      endpointwire.NetEventKind,
 		SessionID: sessionID(fs.pid, fs.pidVersion),
+		ConnID:    fs.connID,
 		Local:     local,
 		Payload: endpointwire.NetEventPayload{
 			DestIP:     fs.dstIP,
@@ -1005,6 +1013,7 @@ func (fs *flowState) emitNetEvent() {
 			BytesOut:   fs.bytesOut.Load(),
 			DurationMs: time.Since(fs.openedAt).Milliseconds(),
 			Result:     engine.ResultObserve,
+			Phase:      phase,
 		},
 	})
 }
@@ -1013,7 +1022,7 @@ func (fs *flowState) emitNetEvent() {
 // already initiated the close (via gw_flow_close), so it does not call back.
 func (fs *flowState) close() {
 	fs.closeOnce.Do(func() {
-		fs.emitOnce.Do(fs.emitNetEvent)
+		fs.emitOnce.Do(func() { fs.emitNetEvent("close") })
 		fs.releaseLocalSession()
 		close(fs.done)
 		fs.endRecording()
@@ -1034,7 +1043,7 @@ func (fs *flowState) closeAndNotify() {
 	closedHere := false
 	fs.closeOnce.Do(func() {
 		closedHere = true
-		fs.emitOnce.Do(fs.emitNetEvent)
+		fs.emitOnce.Do(func() { fs.emitNetEvent("close") })
 		fs.releaseLocalSession()
 		close(fs.done)
 		fs.endRecording()

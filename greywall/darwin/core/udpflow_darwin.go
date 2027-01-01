@@ -183,6 +183,8 @@ type udpFlow struct {
 	done      chan struct{}
 	closeOnce sync.Once
 	emitOnce  sync.Once // guards the single close-time net event
+	connID    string    // names the connection in its net events
+	beat      netBeat   // the heartbeat's state (netlifecycle_darwin.go)
 }
 
 var (
@@ -217,6 +219,7 @@ func openUDPFlowOn(id uint64, token []byte, dstIP string, dstPort int, boundIf u
 	pid, pidVersion := auditTokenIDs(token)
 	fs := &udpFlow{
 		id:           id,
+		connID:       netConnID("u", id),
 		boundIf:      boundIf,
 		dstIP:        dstIP,
 		dstPort:      dstPort,
@@ -458,13 +461,13 @@ func (fs *udpFlow) getProfile() appProfile {
 	return fs.profile
 }
 
-// emitNetEvent buffers the flow's net event at its close, mirroring
-// flowState.emitNetEvent — so a QUIC connection the local layer matched
-// appears with its domain (sniffed SNI), byte counts and duration. The
-// caller guards with emitOnce.
-func (fs *udpFlow) emitNetEvent() {
+// emitNetEvent buffers a net event of the flow and reports whether it did,
+// mirroring flowState.emitNetEvent (see there for phase) — so a QUIC
+// connection the local layer matched appears with its domain (sniffed SNI),
+// byte counts and duration. The close caller guards with emitOnce.
+func (fs *udpFlow) emitNetEvent(phase string) bool {
 	if proxyEngine == nil {
-		return
+		return false
 	}
 	fs.mu.Lock()
 	domain := fs.domain
@@ -478,12 +481,13 @@ func (fs *udpFlow) emitNetEvent() {
 	}
 	local := udpLocalTag(ld, id, fs.uid, fs.isVerified(), fs.kex.Load().Info())
 	if local == nil {
-		return
+		return false
 	}
-	appendNetEvent(endpointwire.NetEventFrame{
+	return appendNetEvent(endpointwire.NetEventFrame{
 		TS:        time.Now().UnixMilli(),
 		Kind:      endpointwire.NetEventKind,
 		SessionID: sessionID(fs.pid, fs.pidVersion),
+		ConnID:    fs.connID,
 		Local:     local,
 		Payload: endpointwire.NetEventPayload{
 			DestIP:     fs.dstIP,
@@ -494,6 +498,7 @@ func (fs *udpFlow) emitNetEvent() {
 			BytesOut:   fs.bytesOut.Load(),
 			DurationMs: time.Since(fs.openedAt).Milliseconds(),
 			Result:     engine.ResultObserve,
+			Phase:      phase,
 		},
 	})
 }
@@ -703,7 +708,7 @@ func gw_udp_close(flowID C.uint64_t) {
 }
 
 func (fs *udpFlow) teardown() {
-	fs.emitOnce.Do(fs.emitNetEvent) // the connection's net event
+	fs.emitOnce.Do(func() { fs.emitNetEvent("close") }) // the connection's last net event
 	close(fs.done)
 	fs.mu.Lock()
 	adapter, sock := fs.adapter, fs.sock

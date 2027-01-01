@@ -5,12 +5,14 @@ import (
 	"crypto/x509"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -486,5 +488,120 @@ func TestProcessUIDsOverride(t *testing.T) {
 		if ev.Local == nil || ev.Local.UID != 4242 {
 			t.Fatalf("owner from the platform: local %+v", ev.Local)
 		}
+	}
+}
+
+// A connection that stays open: the heartbeat gives an "open" frame, then
+// an "update" when its bytes moved and its gap is over, and the close gives
+// the "close" frame. All have one conn_id, and the byte totals do not go
+// down. No frame after the close.
+func TestNetHeartbeat(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs /proc")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() { // an upstream that echoes until the client closes
+		for {
+			up, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer up.Close(); _, _ = io.Copy(up, up) }()
+		}
+	}()
+	sink := &recSink{}
+	c := localCapture(t, sink, "default")
+	conn := intercept(t, c)(ln.Addr().String())
+	defer conn.Close()
+	// echo sends n bytes and reads them back, then waits until the flow
+	// has counted them.
+	sent := int64(0)
+	echo := func(n int) {
+		t.Helper()
+		buf := make([]byte, n)
+		if _, err := conn.Write(buf); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(conn, buf); err != nil {
+			t.Fatal(err)
+		}
+		sent += 2 * int64(n)
+		waitFor(t, func() bool {
+			fl := c.snapshotFlows()
+			return len(fl) == 1 && fl[0].bytesIn.Load()+fl[0].bytesOut.Load() == sent
+		})
+	}
+	frames := func() []endpointwire.NetEventFrame {
+		sink.mu.Lock()
+		defer sink.mu.Unlock()
+		return append([]endpointwire.NetEventFrame(nil), sink.net...)
+	}
+	phases := func() (out []string) {
+		for _, f := range frames() {
+			out = append(out, f.Payload.Phase)
+		}
+		return out
+	}
+	t0 := time.Now()
+	tick := func(after time.Duration, want ...string) {
+		t.Helper()
+		c.heartbeatTick(t0.Add(after))
+		if got := phases(); !slices.Equal(got, want) {
+			t.Fatalf("at %v: phases %v, want %v", after, got, want)
+		}
+	}
+	echo(100)
+	// The flow's owner and verdict are resolved after its first bytes.
+	waitFor(t, func() bool { c.heartbeatTick(t0); return len(frames()) == 1 })
+	tick(0, "open")
+	tick(20*time.Second, "open") // no bytes moved
+	echo(200)
+	tick(5*time.Second, "open") // the gap of 10 s is not over
+	tick(10*time.Second, "open", "update")
+	echo(300)
+	tick(15*time.Second, "open", "update") // the gap is now 20 s
+	tick(30*time.Second, "open", "update", "update")
+	conn.Close()
+	waitFor(t, func() bool { return len(frames()) == 4 })
+	c.heartbeatTick(t0.Add(time.Hour))
+	all := frames()
+	if got := phases(); !slices.Equal(got, []string{"open", "update", "update", "close"}) {
+		t.Fatalf("phases %v", got)
+	}
+	var last int64
+	for _, f := range all {
+		if f.ConnID == "" || f.ConnID != all[0].ConnID {
+			t.Fatalf("conn_id %q, want %q", f.ConnID, all[0].ConnID)
+		}
+		if n := f.Payload.BytesIn + f.Payload.BytesOut; n < last {
+			t.Fatalf("bytes went down: %d after %d", n, last)
+		} else {
+			last = n
+		}
+	}
+	if last != 2*600 {
+		t.Fatalf("close frame has %d bytes, want %d", last, 2*600)
+	}
+}
+
+// The gap of a connection doubles with each frame up to the limit.
+func TestBeatBackoff(t *testing.T) {
+	var b beat
+	now := time.Now()
+	var got []time.Duration
+	for i := range 6 {
+		b.emitted(now, int64(i))
+		got = append(got, b.interval)
+	}
+	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute, time.Minute}
+	if !slices.Equal(got, want) {
+		t.Fatalf("gaps %v, want %v", got, want)
+	}
+	if b.due(now.Add(time.Hour), 5) != "" || b.due(now.Add(30*time.Second), 6) != "" || b.due(now.Add(time.Minute), 6) != "update" {
+		t.Fatal("due")
 	}
 }

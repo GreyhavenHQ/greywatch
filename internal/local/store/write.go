@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,8 +162,19 @@ func (s *Store) Write(b *Batch) error {
 		}
 		return m
 	}
-	for day, idx := range byDay(len(b.Net), func(i int) int64 { return b.Net[i].TS }) {
-		if err := s.inTx(day, KindNet, func(f *dayFile, tx *sql.Tx) error { return s.writeNet(f, tx, b.Net, idx) }); err != nil {
+	// The net days oldest first: a connection's row of a day starts from
+	// its totals of the days before (writeConns), so those must be written.
+	netDays := byDay(len(b.Net), func(i int) int64 { return b.Net[i].TS })
+	for _, day := range slices.Sorted(maps.Keys(netDays)) {
+		idx := netDays[day]
+		var conns []connRef
+		if err := s.inTx(day, KindNet, func(f *dayFile, tx *sql.Tx) error {
+			conns = conns[:0]
+			return s.writeNet(f, tx, b.Net, idx, &conns)
+		}); err != nil {
+			return err
+		}
+		if err := s.rebaseConns(day, conns); err != nil {
 			return err
 		}
 	}
@@ -296,7 +309,24 @@ func nullable(v string) any {
 	return v
 }
 
-func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int) error {
+// live reports a frame of a connection that is still open: an "open" or
+// "update" frame (endpointwire.NetEventPayload.Phase) with the connection's
+// id. Its bytes are the totals so far.
+func (r *NetRow) live() bool {
+	return r.ConnID != "" && (r.Phase == "open" || r.Phase == "update")
+}
+
+// domainID is the interned domain of r (id), 0 when r has none.
+func domainID(r *NetRow, id int64) int64 {
+	if r.Domain == "" {
+		return 0
+	}
+	return id
+}
+
+// writeNet stores the net rows idx of a day. It adds to refs the
+// connections with a conn_id whose row it wrote (for rebaseConns).
+func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int, refs *[]connRef) error {
 	in, err := newInterner(f, tx)
 	if err != nil {
 		return err
@@ -315,6 +345,22 @@ func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int) error
 		ids, err := in.ids(noApp, r.Session, r.Domain, r.Protocol, r.Result, r.Phase, r.Profile, r.Exe)
 		if err != nil {
 			return err
+		}
+		if r.live() {
+			// A frame of a connection that is still open: the
+			// connection's row takes its totals so far, and its key
+			// exchange is stored (one row per connection). The event row
+			// and the minute rollup come with the close frame, so a
+			// connection is one event.
+			if r.TLS != nil {
+				if err := writeTLS(tx, in, &r, r.ConnID, ids[0], ids[1], ids[3], ids[7]); err != nil {
+					return err
+				}
+			}
+			if f.rollups {
+				conns.add(ids[1], r.Session, r.ConnID, domainID(&r, ids[2]), r.DestIP, ids[7], r.TS, r.TS-max(r.DurationMs, 0), r.BytesOut, r.BytesIn)
+			}
+			continue
 		}
 		res, err := ins.Exec(r.TS, r.Seq, ids[0], ids[1], nullable(r.ConnID), r.DestIP, r.DestPort, ids[2], ids[3],
 			r.BytesIn, r.BytesOut, r.DurationMs, ids[4], ids[5], nullable(r.Rule), ids[6], ids[7])
@@ -338,19 +384,20 @@ func (s *Store) writeNet(f *dayFile, tx *sql.Tx, rows []NetRow, idx []int) error
 			}
 		}
 		if f.rollups {
-			var domain int64
-			if r.Domain != "" {
-				domain = ids[2]
-			}
 			opened := r.TS
 			if r.ConnID != "" {
 				opened = r.TS - max(r.DurationMs, 0)
 			}
-			conns.add(ids[1], r.Session, conn, domain, r.DestIP, ids[7], r.TS, opened, r.BytesOut, r.BytesIn)
+			conns.add(ids[1], r.Session, conn, domainID(&r, ids[2]), r.DestIP, ids[7], r.TS, opened, r.BytesOut, r.BytesIn)
 		}
 	}
 	if err := s.writeConns(f, tx, conns); err != nil {
 		return err
+	}
+	for k, v := range conns {
+		if !strings.HasPrefix(k.conn, "#") { // "#<id>" is a name in this file only
+			*refs = append(*refs, connRef{v.session, k.conn})
+		}
 	}
 	up, err := tx.Prepare(`INSERT INTO net_rollup(minute,app,domain,n,bytes_in,bytes_out) VALUES(?,?,?,?,?,?)
 		ON CONFLICT DO UPDATE SET n=n+excluded.n, bytes_in=bytes_in+excluded.bytes_in, bytes_out=bytes_out+excluded.bytes_out`)

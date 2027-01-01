@@ -50,7 +50,7 @@ function UsageLine() {
   );
 }
 
-/** Sidebar: status, Home, Monitoring, Analysis, then Setup and Settings at the bottom. */
+/** Sidebar: status, Dashboard, Monitoring, Analysis, then Setup and Settings at the bottom. */
 export function Sidebar({ items, view, conn, collapsed }: { items: NavItem[]; view: string; conn: string; collapsed: boolean }) {
   const go = useNav();
   const range = useRange();

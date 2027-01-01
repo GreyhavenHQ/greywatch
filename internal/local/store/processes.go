@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -300,13 +301,17 @@ func (s *Store) dayStart(day string) int64 {
 
 // writeConns upserts a batch's connections into net_conns. A connection
 // opened before this day that is new in this file starts from its totals
-// in the previous day's file (base_*).
+// in the newest earlier day that has it (base_*). That is not always the
+// day before: an idle connection gives no frame, so a day can have no row
+// of it.
 func (s *Store) writeConns(f *dayFile, tx *sql.Tx, c connRollup) error {
 	if len(c) == 0 {
 		return nil
 	}
 	start := s.dayStart(f.day)
-	prev := time.UnixMilli(start).In(s.loc).AddDate(0, 0, -1).Format("2006-01-02")
+	// The days before this one, newest first, read when first needed.
+	var earlier []string
+	var listed bool
 	up, err := tx.Prepare(`INSERT INTO net_conns(session,conn,domain,ip,exe,first_ts,last_ts,opened_ts,bytes_out,bytes_in,base_out,base_in)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT DO UPDATE SET domain=COALESCE(excluded.domain,domain), ip=COALESCE(excluded.ip,ip), exe=COALESCE(excluded.exe,exe),
@@ -324,8 +329,31 @@ func (s *Store) writeConns(f *dayFile, tx *sql.Tx, c connRollup) error {
 				return err
 			}
 			if n == 0 {
-				if baseOut, baseIn, err = s.connTotals(prev, v.session, k.conn); err != nil {
-					return err
+				if !listed {
+					days, err := s.Days()
+					if err != nil {
+						return err
+					}
+					for _, d := range days {
+						if d < f.day {
+							earlier = append(earlier, d)
+						}
+					}
+					listed = true
+				}
+				// Not before the day the connection opened.
+				first := s.DayOf(v.opened)
+				for _, d := range earlier {
+					if d < first {
+						break
+					}
+					var ok bool
+					if baseOut, baseIn, ok, err = s.connTotals(d, v.session, k.conn); err != nil {
+						return err
+					}
+					if ok {
+						break
+					}
 				}
 			}
 		}
@@ -337,22 +365,97 @@ func (s *Store) writeConns(f *dayFile, tx *sql.Tx, c connRollup) error {
 	return nil
 }
 
-// connTotals is a connection's running totals in a day's net_conns (0 when
-// the file, the table or the row is missing).
-func (s *Store) connTotals(day, session, conn string) (int64, int64, error) {
+// connRef names a connection with a conn_id: its session and the id.
+type connRef struct{ session, conn string }
+
+// rebaseConns corrects the rows of later days after conns got frames in
+// day. A connection's row of a day starts from its totals of the newest
+// earlier day that has it (base_*, see writeConns). When a frame of that
+// earlier day comes after the later row exists (a frame of the day before
+// midnight in a later batch, or a heartbeat frame after the close frame),
+// those totals grew and the later row's start is too low: the difference
+// counted in the two days. The start of the first later row of each
+// connection goes up to the new totals, not above the row's own totals.
+//
+// Usual writes are for the newest day and read nothing here.
+func (s *Store) rebaseConns(day string, conns []connRef) error {
+	if len(conns) == 0 || day >= s.DayOf(time.Now().UnixMilli()) {
+		return nil
+	}
+	days, err := s.Days()
+	if err != nil {
+		return err
+	}
+	slices.Sort(days)
+	left := map[connRef][2]int64{}
+	for _, d := range days {
+		if d <= day {
+			continue
+		}
+		if len(left) == 0 { // the first later day: now read the totals
+			for _, c := range conns {
+				out, in, ok, err := s.connTotals(day, c.session, c.conn)
+				if err != nil {
+					return err
+				}
+				if ok {
+					left[c] = [2]int64{out, in}
+				}
+			}
+			if len(left) == 0 {
+				return nil
+			}
+		}
+		var have []connRef
+		for c := range left {
+			if _, _, ok, err := s.connTotals(d, c.session, c.conn); err != nil {
+				return err
+			} else if ok {
+				have = append(have, c)
+			}
+		}
+		if len(have) > 0 {
+			err := s.inTx(d, KindNet, func(_ *dayFile, tx *sql.Tx) error {
+				for _, c := range have {
+					t := left[c]
+					if _, err := tx.Exec(`UPDATE net_conns SET base_out = MIN(bytes_out, MAX(base_out, ?)), base_in = MIN(bytes_in, MAX(base_in, ?))
+						WHERE session = (SELECT id FROM strs WHERE s = ?) AND conn = ?`, t[0], t[1], c.session, c.conn); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			for _, c := range have {
+				delete(left, c)
+			}
+			if len(left) == 0 {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+// connTotals is a connection's running totals in a day's net_conns, and
+// whether the day has the connection (not when the file, the table or the
+// row is missing).
+func (s *Store) connTotals(day, session, conn string) (int64, int64, bool, error) {
 	f, err := s.acquire(day, KindNet, false)
 	if err != nil || f == nil || !f.rollups {
 		s.release(f)
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	defer s.release(f)
 	var out, in int64
 	err = f.db.QueryRow(`SELECT bytes_out, bytes_in FROM net_conns WHERE session = (SELECT id FROM strs WHERE s = ?) AND conn = ?`,
 		session, conn).Scan(&out, &in)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, nil
+		return 0, 0, false, nil
 	}
-	return out, in, err
+	return out, in, err == nil, err
 }
 
 type sessKey struct{ session, minute int64 }
@@ -891,7 +994,14 @@ func (s *Store) activity(from, to int64, o actOpts) (*activity, []string, error)
 }
 
 // netConns adds a new day file's connections (net_conns) active in the
-// range, grouped by session and host.
+// range, grouped by session and host. A connection gives all its bytes of
+// the day, also when it is only partly in the range: the store keeps a
+// connection's totals, not when each byte moved (the frames of an open
+// connection update the totals, they are not a record of each interval),
+// so the bytes of a range are an upper limit. A share by time can be too
+// low (an idle connection that sends at its end), and that is the worse
+// error here. An open connection is in the table from its "open" frame,
+// with its totals at its newest frame.
 //
 // A connection opened on an earlier day counts as a flow on its first day
 // when the range reaches back before this day, so a connection across
@@ -1630,6 +1740,15 @@ func (s *Store) FirstEventTS() (int64, error) {
 				if v.Valid {
 					first = minNonZero(first, v.Int64)
 				}
+				// A connection that is still open has no event yet.
+				if k.kind == KindNet && f.rollups {
+					if err := f.db.QueryRow(`SELECT MIN(first_ts) FROM net_conns`).Scan(&v); err != nil {
+						return err
+					}
+					if v.Valid {
+						first = minNonZero(first, v.Int64)
+					}
+				}
 				return nil
 			})
 			if err != nil {
@@ -1659,6 +1778,13 @@ func (s *Store) LastEventTS() (int64, error) {
 					return err
 				}
 				last = max(last, v.Int64)
+				// A connection that is still open has no event yet.
+				if k.kind == KindNet && f.rollups {
+					if err := f.db.QueryRow(`SELECT MAX(last_ts) FROM net_conns`).Scan(&v); err != nil {
+						return err
+					}
+					last = max(last, v.Int64)
+				}
 				return nil
 			})
 			if err != nil {

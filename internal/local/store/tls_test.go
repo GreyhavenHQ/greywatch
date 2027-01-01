@@ -16,12 +16,14 @@ func TestNetTLS(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	ts := ms(day0())
 	net := func(ts int64, sess, conn, domain string, tls *TLSRow) NetRow {
-		return NetRow{TS: ts, Session: sess, ConnID: conn, DestIP: "10.0.0.1", DestPort: 443, Domain: domain, Protocol: "tcp", Result: "observe", Phase: "update", TLS: tls}
+		return NetRow{TS: ts, Session: sess, ConnID: conn, DestIP: "10.0.0.1", DestPort: 443, Domain: domain, Protocol: "tcp", Result: "observe", Phase: "close", TLS: tls}
 	}
+	live := func(r NetRow, phase string) NetRow { r.Phase = phase; return r }
 	mustWrite(t, s, &Batch{Net: []NetRow{
-		// c1: the offer first (unknown), then the server's choice.
-		net(ts, "s1", "c1", "api.anthropic.com", tlsRowFor("unknown", 0, 0, true)),
-		net(ts+1, "s1", "c1", "api.anthropic.com", tlsRowFor("classical", 0x0304, 0x001d, true)),
+		// c1: the offer first (unknown, while the connection is open), then
+		// the server's choice.
+		live(net(ts, "s1", "c1", "api.anthropic.com", tlsRowFor("unknown", 0, 0, true)), "open"),
+		live(net(ts+1, "s1", "c1", "api.anthropic.com", tlsRowFor("classical", 0x0304, 0x001d, true)), "update"),
 		net(ts+2, "s1", "c1", "api.anthropic.com", tlsRowFor("classical", 0x0304, 0x001d, true)),
 		// c2: same app, host and posture: no second alert.
 		net(ts+3, "s1", "c2", "api.anthropic.com", tlsRowFor("classical", 0x0304, 0x001d, true)),

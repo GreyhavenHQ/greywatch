@@ -84,7 +84,7 @@ func TestLocalFlowReportedAndTagged(t *testing.T) {
 	if ld := fs.resolveLocal("example.com"); !ld.Matched || ld.CaptureBodies {
 		t.Fatalf("example.com: %+v", ld)
 	}
-	fs.emitNetEvent()
+	fs.emitNetEvent("close")
 	frames := drainNetFrames(t)
 	if len(frames) != 1 || frames[0].Local == nil || frames[0].Local.Profile != profile.DefaultID || frames[0].Local.UID != localUID {
 		t.Fatalf("frames = %+v", frames)
@@ -105,7 +105,7 @@ func TestNoLocalLayerFlowSilent(t *testing.T) {
 	fs := localTestFlow("com.example.editor")
 	fs.setSniffed("example.com", "tls")
 	fs.resolveLocal("example.com")
-	fs.emitNetEvent()
+	fs.emitNetEvent("close")
 	if frames := drainNetFrames(t); len(frames) != 0 {
 		t.Fatalf("frames = %+v", frames)
 	}

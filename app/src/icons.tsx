@@ -146,6 +146,12 @@ export const Icon = {
       <path d="m4 4 8 8M12 4l-8 8" />
     </Svg>
   ),
+  shield: () => (
+    <Svg size={22}>
+      <path d="M8 1.5 2.5 3.6v4.1c0 3.2 2.2 5.6 5.5 6.8 3.3-1.2 5.5-3.6 5.5-6.8V3.6L8 1.5z" />
+      <path d="M8 5.2v3.4M8 10.8v.1" />
+    </Svg>
+  ),
   lock: () => (
     <Svg size={13}>
       <rect x="3" y="7" width="10" height="7" rx="1.5" />
