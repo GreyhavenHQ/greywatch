@@ -171,7 +171,7 @@ func TestHome(t *testing.T) {
 	if len(h.Running) != 1 || h.Running[0].Session != "b:2:1" {
 		t.Fatalf("running %+v", h.Running)
 	}
-	want := HomeTotals{Sessions: 2, Running: 1, Commands: 1, Processes: 5, Changes: 2, Hosts: 4, LLMCalls: 2, InputTokens: 11, OutputTokens: 22, Flags: 5}
+	want := HomeTotals{Sessions: 2, Running: 1, Commands: 1, Processes: 5, Changes: 2, OwnChanges: 2, UncheckedChanges: 2, Hosts: 4, LLMCalls: 2, InputTokens: 11, OutputTokens: 22, Flags: 5}
 	if h.Totals != want {
 		t.Fatalf("totals\n got %+v\nwant %+v", h.Totals, want)
 	}

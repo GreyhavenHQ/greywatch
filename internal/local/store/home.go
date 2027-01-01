@@ -34,19 +34,41 @@ type Home struct {
 	// Recent: agent sessions by their last activity, newest first.
 	Recent []SessionRow `json:"recent"`
 	Health HomeHealth   `json:"health"`
+	// The dashboard (dashboard.go). FlagCounts: every flag of the agent
+	// sessions, by kind. Warnings: the newest red flags (denied
+	// operations, flagged LLM calls, credentials over plain HTTP).
+	FlagCounts HomeFlagCounts `json:"flag_counts"`
+	Warnings   []HomeFlag     `json:"warnings"`
+	// Activity: the agent sessions' activity per time bucket.
+	Activity HomeActivity `json:"activity"`
+	// Agents: the agent sessions, those with red flags first.
+	Agents []HomeAgent `json:"agents"`
+	// RedAgents: the agent sessions with a red flag (all of them, also
+	// those without a card).
+	RedAgents int         `json:"red_agents"`
+	Network   HomeNetwork `json:"network"`
 }
 
 // HomeTotals sums the agent sessions of a range (hosts: distinct).
 type HomeTotals struct {
-	Sessions     int64 `json:"sessions"`
-	Running      int64 `json:"running"`
-	Commands     int64 `json:"commands"`
-	Processes    int64 `json:"processes"`
-	Changes      int64 `json:"changes"`
-	Hosts        int64 `json:"hosts"`
-	LLMCalls     int64 `json:"llm_calls"`
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
+	Sessions  int64 `json:"sessions"`
+	Running   int64 `json:"running"`
+	Commands  int64 `json:"commands"`
+	Processes int64 `json:"processes"`
+	Changes   int64 `json:"changes"`
+	// OwnChanges: files of the agents' own state changed (not in Changes).
+	OwnChanges int64 `json:"own_changes"`
+	// UncheckedChanges: the part of Changes of sessions whose folder is
+	// not checked (so not known to be in or outside it).
+	UncheckedChanges int64 `json:"unchecked_changes"`
+	// OutsideChanges: the part of Changes outside the sessions' folders.
+	// Not the outside-folder flags: those count a rename's or a link's
+	// target too, which is not a changed file of Changes.
+	OutsideChanges int64 `json:"outside_changes"`
+	Hosts          int64 `json:"hosts"`
+	LLMCalls       int64 `json:"llm_calls"`
+	InputTokens    int64 `json:"input_tokens"`
+	OutputTokens   int64 `json:"output_tokens"`
 	// CacheReadTokens: the part of InputTokens served from prompt caches.
 	CacheReadTokens int64 `json:"cache_read_tokens"`
 	Flags           int64 `json:"flags"`
@@ -99,11 +121,19 @@ func (s *Store) Home(ctx context.Context, from, to int64, alive AliveFunc, now i
 	if err != nil {
 		return nil, err
 	}
-	trees, st, err := s.sessionTrees(SessionQuery{ListQuery: ListQuery{From: from, To: to, Ctx: ctx}, Alive: alive, Now: now}, a, days)
+	since, err := s.FirstEventTS()
 	if err != nil {
 		return nil, err
 	}
-	h := &Home{Running: []SessionRow{}, Attention: []HomeFlag{}, NewDestinations: []NewDestination{}, Recent: []SessionRow{}}
+	g := newHomeGrid(from, to, SessionQuery{Now: now}.now(), since)
+	trees, st, err := s.sessionTrees(SessionQuery{ListQuery: ListQuery{From: from, To: to, Ctx: ctx}, Alive: alive, Now: now, grid: &g}, a, days)
+	if err != nil {
+		return nil, err
+	}
+	h := &Home{
+		Running: []SessionRow{}, Attention: []HomeFlag{}, NewDestinations: []NewDestination{}, Recent: []SessionRow{},
+		Warnings: []HomeFlag{}, Agents: []HomeAgent{},
+	}
 	owner := map[string]*sessTree{}
 	hosts := map[string]bool{}
 	rows := make([]SessionRow, 0, len(trees))
@@ -118,6 +148,15 @@ func (s *Store) Home(ctx context.Context, from, to int64, alive AliveFunc, now i
 		tt.Commands += r.Commands
 		tt.Processes += r.Processes
 		tt.Changes += r.Changes
+		tt.OwnChanges += r.OwnChanges
+		if r.FolderState != FolderChecked {
+			tt.UncheckedChanges += r.Changes
+		}
+		for _, f := range s.outsideFlags(t, st) {
+			if _, ok := t.files[f.Detail]; ok {
+				tt.OutsideChanges++
+			}
+		}
 		tt.LLMCalls += r.LLMCalls
 		tt.InputTokens += r.InputTokens
 		tt.OutputTokens += r.OutputTokens
@@ -148,32 +187,34 @@ func (s *Store) Home(ctx context.Context, from, to int64, alive AliveFunc, now i
 	sort.SliceStable(recent, func(i, j int) bool { return recent[i].LastTS > recent[j].LastTS })
 	h.Recent = append(h.Recent, recent[:min(len(recent), homeRecentMax)]...)
 
-	if h.Attention, err = s.homeAttention(days, from, to, trees, owner, st); err != nil {
+	// The range's flags, read once: the attention list, the warnings, the
+	// flags lane and the processes to review all come from them.
+	flags, err := s.rangeFlagsPerKind(days, from, to, keys(owner), homeFlagScan)
+	if err != nil {
 		return nil, err
 	}
+	calls, flagged, err := s.homeCallTimes(ctx, days, from, to, owner)
+	if err != nil {
+		return nil, err
+	}
+	h.Attention = s.homeAttention(flags[:min(len(flags), homeFlagScan)], trees, owner, st, calls)
 	if h.NewDestinations, err = s.newDestinations(days, from, to, a, owner); err != nil {
 		return nil, err
 	}
-	if h.Health.Since, err = s.FirstEventTS(); err != nil {
+	if err := s.dashboard(ctx, h, g, from, to, a, trees, owner, st, flags, calls, flagged, days); err != nil {
 		return nil, err
 	}
+	h.Health.Since = since
 	if h.Health.StoreBytes, err = s.Size(); err != nil {
 		return nil, err
 	}
 	return h, nil
 }
 
-// homeAttention is the newest flags of the trees, each with the timeline
-// step it belongs to.
-func (s *Store) homeAttention(days []string, from, to int64, trees []*sessTree, owner map[string]*sessTree, st *treeStats) ([]HomeFlag, error) {
-	out := []HomeFlag{}
-	if len(trees) == 0 {
-		return out, nil
-	}
-	flags, err := s.rangeFlags(days, from, to, keys(owner), homeAttentionMax)
-	if err != nil {
-		return nil, err
-	}
+// homeAttention is the newest flags of the trees (flags: rangeFlags of
+// them), each with the timeline step it belongs to.
+func (s *Store) homeAttention(flags []SessionFlag, trees []*sessTree, owner map[string]*sessTree, st *treeStats, calls map[*sessTree][]int64) []HomeFlag {
+	flags = append([]SessionFlag(nil), flags...)
 	// Outside-folder flags: one per session (the newest file), and only in
 	// the places the other flags leave.
 	var outside []SessionFlag
@@ -184,20 +225,29 @@ func (s *Store) homeAttention(days []string, from, to int64, trees []*sessTree, 
 		}
 	}
 	sort.SliceStable(outside, func(i, j int) bool { return outside[i].TS > outside[j].TS })
-	flags = mergeOutside(flags, outside, homeAttentionMax)
-	if len(flags) == 0 {
-		return out, nil
+	return homeFlags(mergeOutside(flags, outside, homeAttentionMax), owner, calls)
+}
+
+// homeCallTimes are the times of the LLM calls of each tree in the range,
+// oldest first: a flag's step is the latest call at or before it (as the
+// timeline), and the calls lane counts them.
+func (s *Store) homeCallTimes(ctx context.Context, days []string, from, to int64, owner map[string]*sessTree) (map[*sessTree][]int64, map[string][]int64, error) {
+	calls, flagged := map[*sessTree][]int64{}, map[string][]int64{}
+	if len(owner) == 0 {
+		return calls, flagged, nil
 	}
-	// The LLM calls of the flagged trees: a flag's step is the latest call
-	// at or before it (as the timeline).
-	want := map[*sessTree]bool{}
-	for _, f := range flags {
-		want[owner[f.Session]] = true
+	// Only the trees' sessions (as treeStats: up to maxSessionFilter).
+	sc, sargs := "", []any(nil)
+	if len(owner) <= maxSessionFilter {
+		sc, sargs = sessionsIn("x", keys(owner))
 	}
-	calls := map[*sessTree][]int64{}
-	err = s.eachFile(days, KindHTTP, func(_ string, f *dayFile) error {
+	err := s.eachFile(days, KindHTTP, func(_ string, f *dayFile) error {
+		if err := ctxErr(ctx); err != nil {
+			return err
+		}
 		w, args := tsCond("x", from, to)
-		rows, err := f.db.Query(`SELECT x.ts, se.s FROM events_http_dissected x JOIN strs se ON se.id = x.session`+and(w), args...)
+		rows, err := f.db.Query(`SELECT x.ts, se.s, IFNULL(x.flag_level,0) > 0 FROM events_http_dissected x JOIN strs se ON se.id = x.session`+and(w, sc),
+			append(args, sargs...)...)
 		if err != nil {
 			return err
 		}
@@ -205,23 +255,45 @@ func (s *Store) homeAttention(days []string, from, to int64, trees []*sessTree, 
 		for rows.Next() {
 			var ts int64
 			var sess string
-			if err := rows.Scan(&ts, &sess); err != nil {
+			var fl bool
+			if err := rows.Scan(&ts, &sess, &fl); err != nil {
 				return err
 			}
-			if t := owner[sess]; t != nil && want[t] {
+			if t := owner[sess]; t != nil {
 				calls[t] = append(calls[t], ts)
+				if fl {
+					flagged[sess] = append(flagged[sess], ts)
+				}
 			}
 		}
 		return rows.Err()
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, c := range calls {
 		sort.Slice(c, func(i, j int) bool { return c[i] < c[j] })
 	}
+	return calls, flagged, nil
+}
+
+// stepTS is where to open a tree's timeline for an event at ts: the
+// latest call at or before it, else ts.
+func stepTS(calls []int64, ts int64) int64 {
+	if k := sort.Search(len(calls), func(i int) bool { return calls[i] > ts }); k > 0 {
+		return calls[k-1]
+	}
+	return ts
+}
+
+// homeFlags are flags with their agent session and timeline step.
+func homeFlags(flags []SessionFlag, owner map[string]*sessTree, calls map[*sessTree][]int64) []HomeFlag {
+	out := []HomeFlag{}
 	for _, f := range flags {
 		t := owner[f.Session]
+		if t == nil {
+			continue
+		}
 		n := t.members[f.Session]
 		if f.Name == "" {
 			f.Name = procName(n)
@@ -232,14 +304,9 @@ func (s *Store) homeAttention(days []string, from, to int64, trees []*sessTree, 
 		if f.PID == 0 {
 			f.PID = sessionPID(f.Session)
 		}
-		hf := HomeFlag{SessionFlag: f, Root: t.root.Session, AgentName: t.row.AgentName, StepTS: f.TS}
-		c := calls[t]
-		if k := sort.Search(len(c), func(i int) bool { return c[i] > f.TS }); k > 0 {
-			hf.StepTS = c[k-1]
-		}
-		out = append(out, hf)
+		out = append(out, HomeFlag{SessionFlag: f, Root: t.root.Session, AgentName: t.row.AgentName, StepTS: stepTS(calls[t], f.TS)})
 	}
-	return out, nil
+	return out
 }
 
 // newDestinations lists the hosts first seen in the range.

@@ -664,12 +664,12 @@ func (s *Store) treeConns(days []string, nodes map[string]*procNode, from, to in
 	return out, err
 }
 
-// rangeFlags lists the denied network and file operations, the flagged
+// rangeFlagsPerKind lists the denied network and file operations, the flagged
 // LLM calls, the plain-credential requests and the not_pq alerts in the range of the sessions keep accepts, newest first, at
-// most limit. The deny and flag conditions select few rows, so the range
+// most limit of each kind per day file (so one kind cannot crowd out another). The deny and flag conditions select few rows, so the range
 // is read without a session condition and without an SQL limit (other
 // processes' denies must not crowd out the kept ones).
-func (s *Store) rangeFlags(days []string, from, to int64, sessions []string, limit int) ([]SessionFlag, error) {
+func (s *Store) rangeFlagsPerKind(days []string, from, to int64, sessions []string, limit int) ([]SessionFlag, error) {
 	// The sessions as one json_each parameter, and the newest limit per
 	// day file in SQL (every deny of every process in the
 	// range was read and cut in memory).
@@ -805,10 +805,17 @@ func (s *Store) rangeFlags(days []string, from, to int64, sessions []string, lim
 		return nil, err
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].TS > out[j].TS })
-	if len(out) > limit {
-		out = out[:limit]
-	}
 	return out, nil
+}
+
+// rangeFlags are the newest limit flags of the range (rangeFlagsPerKind,
+// cut).
+func (s *Store) rangeFlags(days []string, from, to int64, sessions []string, limit int) ([]SessionFlag, error) {
+	out, err := s.rangeFlagsPerKind(days, from, to, sessions, limit)
+	if err != nil {
+		return nil, err
+	}
+	return out[:min(len(out), limit)], nil
 }
 
 // --- content ---------------------------------------------------------------------

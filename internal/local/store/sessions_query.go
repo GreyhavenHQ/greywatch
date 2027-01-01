@@ -45,6 +45,8 @@ type SessionQuery struct {
 	// counts scan every file change of the range (distinctFiles), the
 	// slowest part (about 90 s on a 6 GB store).
 	noStats bool
+	// grid: also count the flags per bucket of this grid (the dashboard).
+	grid *homeGrid
 }
 
 // SessionRow is one agent session with its tree's activity in the range.
@@ -227,6 +229,11 @@ type sessTree struct {
 	// copy them.
 	outsideOf, flaggedOf *treeStats
 	outside, flagged     []SessionFlag
+	// cmds: the start of each command of the row (computeRow), by pid.
+	cmds map[int]int64
+	// files: the files of the row's Changes (computeRow), each with its
+	// last change.
+	files map[string]int64
 }
 
 // info is a member's row with its arguments decoded once per query.
@@ -251,6 +258,15 @@ func (t *sessTree) info(k string, m *procNode) procinfo.Info {
 type treeStats struct {
 	llm   map[string]*llmAgg
 	flags map[string]int64 // denied net + fs per session
+	// kinds: flags split by kind (net_deny, fs_deny, plain_credentials,
+	// not_pq) per session, for the dashboard's counts.
+	kinds map[string]map[string]int64
+	// at: those flags per bucket of the query's grid (session, kind,
+	// bucket); empty without a grid.
+	at map[string]map[string]map[int]int64
+	// newest: the time of the newest flag per session and kind, with a
+	// grid (not_pq: not kept).
+	newest map[string]map[string]int64
 	// changed: the distinct paths each session changed (not /dev), with
 	// the newest time.
 	changed map[string]map[string]int64
@@ -479,7 +495,7 @@ func (s *Store) sessionTrees(q SessionQuery, a *activity, days []string) ([]*ses
 	st := &treeStats{}
 	if !q.noStats {
 		var err error
-		if st, err = s.treeStats(days, q.From, q.To, sessions); err != nil {
+		if st, err = s.treeStats(days, q.From, q.To, sessions, q.grid); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -529,8 +545,8 @@ func (s *Store) computeRow(t *sessTree, q SessionQuery, a *activity, st *treeSta
 	}
 	set := s.agents()
 	hosts, convs, models := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	files, own := map[string]bool{}, map[string]bool{}
-	pids, cmdPIDs := map[int]bool{}, map[int]bool{}
+	files, own := map[string]int64{}, map[string]bool{}
+	pids, cmdPIDs := map[int]bool{}, map[int]int64{}
 	for k, m := range t.members {
 		if k != root.Session && m.TS >= q.From && (q.To == 0 || m.TS < q.To) {
 			pid := m.PID
@@ -542,15 +558,17 @@ func (s *Store) computeRow(t *sessTree, q SessionQuery, a *activity, st *treeSta
 			}
 			if byAgent := m.ParentSession == root.Session; (byAgent || set.HasCommands(root.Agent)) &&
 				set.IsCommand(root.Agent, t.info(k, m), byAgent) {
-				cmdPIDs[pid] = true
+				cmdPIDs[pid] = minNonZero(cmdPIDs[pid], m.TS)
 			}
 			r.LastTS = max(r.LastTS, m.TS)
 		}
-		for path := range st.changed[k] {
-			if set.IsOwnPath(root.Agent, path) {
+		for path, ts := range st.changed[k] {
+			if o, ok := files[path]; ok {
+				files[path] = max(o, ts)
+			} else if own[path] || set.IsOwnPath(root.Agent, path) {
 				own[path] = true
 			} else {
-				files[path] = true
+				files[path] = ts
 			}
 		}
 		if p := a.procs[k]; p != nil {
@@ -619,7 +637,7 @@ func (s *Store) computeRow(t *sessTree, q SessionQuery, a *activity, st *treeSta
 		end = r.LastTS
 	}
 	r.LastedMs = max(end-r.Started, 0)
-	t.row = r
+	t.row, t.cmds, t.files = r, cmdPIDs, files
 }
 
 // denyIDs are the strs ids of the deny results in a day file (none: no
@@ -643,11 +661,43 @@ func denyIDs(f *dayFile) ([]any, error) {
 
 func inList(n int) string { return "(?" + strings.Repeat(",?", n-1) + ")" }
 
+// flag counts n flags of kind for sess, in bucket b of the grid (b is 0
+// without a grid, and then it is not kept).
+func (st *treeStats) flag(sess, kind string, b int, n, ts int64, grid bool) {
+	st.flags[sess] += n
+	m := st.kinds[sess]
+	if m == nil {
+		m = map[string]int64{}
+		st.kinds[sess] = m
+	}
+	m[kind] += n
+	if !grid {
+		return
+	}
+	k := st.at[sess]
+	if k == nil {
+		k = map[string]map[int]int64{}
+		st.at[sess] = k
+	}
+	if k[kind] == nil {
+		k[kind] = map[int]int64{}
+	}
+	k[kind][b] += n
+	if ts > 0 {
+		if st.newest[sess] == nil {
+			st.newest[sess] = map[string]int64{}
+		}
+		st.newest[sess][kind] = max(st.newest[sess][kind], ts)
+	}
+}
+
 // treeStats counts LLM calls and denied operations per session in the
 // range (only the given sessions are kept).
-func (s *Store) treeStats(days []string, from, to int64, sessions []string) (*treeStats, error) {
+func (s *Store) treeStats(days []string, from, to int64, sessions []string, g *homeGrid) (*treeStats, error) {
 	st := &treeStats{
-		llm: map[string]*llmAgg{}, flags: map[string]int64{},
+		llm: map[string]*llmAgg{}, flags: map[string]int64{}, kinds: map[string]map[string]int64{},
+		at:      map[string]map[string]map[int]int64{},
+		newest:  map[string]map[string]int64{},
 		changed: map[string]map[string]int64{}, sensReads: map[string]map[string]int64{},
 		targets: map[string]map[string]int64{},
 	}
@@ -705,7 +755,7 @@ func (s *Store) treeStats(days []string, from, to int64, sessions []string) (*tr
 	if err != nil {
 		return nil, err
 	}
-	for _, k := range []struct{ kind, table string }{{KindNet, "events_net"}, {KindFs, "events_fs"}} {
+	for _, k := range []struct{ kind, table, flag string }{{KindNet, "events_net", FlagNetDeny}, {KindFs, "events_fs", FlagFsDeny}} {
 		err := s.eachFile(days, k.kind, func(_ string, f *dayFile) error {
 			ids, err := denyIDs(f)
 			if err != nil || len(ids) == 0 {
@@ -716,21 +766,23 @@ func (s *Store) treeStats(days []string, from, to int64, sessions []string) (*tr
 			if len(sessions) <= maxSessionFilter {
 				sc, sargs = sessionsIn("e", sessions)
 			}
-			args = append(append(args, ids...), sargs...)
-			rows, err := f.db.Query(`SELECT se.s, g.n FROM (SELECT e.session, COUNT(*) AS n FROM `+k.table+` e`+
-				and(w, "e.result IN "+inList(len(ids)), sc)+` GROUP BY e.session) g JOIN strs se ON se.id = g.session`, args...)
+			bx, bargs := g.sqlBucket("e.ts")
+			args = append(append(append(bargs, args...), ids...), sargs...)
+			rows, err := f.db.Query(`SELECT se.s, g.b, g.n, g.l FROM (SELECT e.session, `+bx+` AS b, COUNT(*) AS n, MAX(e.ts) AS l FROM `+k.table+` e`+
+				and(w, "e.result IN "+inList(len(ids)), sc)+` GROUP BY e.session, b) g JOIN strs se ON se.id = g.session`, args...)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = rows.Close() }()
 			for rows.Next() {
 				var sess string
-				var n int64
-				if err := rows.Scan(&sess, &n); err != nil {
+				var b int
+				var n, l int64
+				if err := rows.Scan(&sess, &b, &n, &l); err != nil {
 					return err
 				}
 				if want[sess] {
-					st.flags[sess] += n
+					st.flag(sess, k.flag, b, n, l, g != nil)
 				}
 			}
 			return rows.Err()
@@ -745,20 +797,23 @@ func (s *Store) treeStats(days []string, from, to int64, sessions []string) (*tr
 		if len(sessions) <= maxSessionFilter {
 			sc, sargs = sessionsIn("h", sessions)
 		}
-		rows, err := f.db.Query(`SELECT se.s, g.n FROM (SELECT h.session, COUNT(*) AS n FROM events_http h`+
-			and(w, "h.plain_secret = 1", sc)+` GROUP BY h.session) g JOIN strs se ON se.id = g.session`, append(args, sargs...)...)
+		bx, bargs := g.sqlBucket("h.ts")
+		rows, err := f.db.Query(`SELECT se.s, g.b, g.n, g.l FROM (SELECT h.session, `+bx+` AS b, COUNT(*) AS n, MAX(h.ts) AS l FROM events_http h`+
+			and(w, "h.plain_secret = 1", sc)+` GROUP BY h.session, b) g JOIN strs se ON se.id = g.session`,
+			append(append(bargs, args...), sargs...)...)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var sess string
-			var n int64
-			if err := rows.Scan(&sess, &n); err != nil {
+			var b int
+			var n, l int64
+			if err := rows.Scan(&sess, &b, &n, &l); err != nil {
 				return err
 			}
 			if want[sess] {
-				st.flags[sess] += n
+				st.flag(sess, FlagPlainCredentials, b, n, l, g != nil)
 			}
 		}
 		return rows.Err()
@@ -775,21 +830,24 @@ func (s *Store) treeStats(days []string, from, to int64, sessions []string) (*tr
 			sc, sargs = sessionsIn("t", sessions)
 		}
 		// One per process, host and posture (notPQFlagsSQL's rule).
-		rows, err := f.db.Query(`SELECT se.s, COUNT(*) FROM (SELECT t.session FROM net_tls t`+
-			and(notPQCond, w, sc)+` GROUP BY t.session, t.domain, t.posture) g JOIN strs se ON se.id = g.session GROUP BY g.session`,
-			append(append([]any{ignored}, args...), sargs...)...)
+		// Each is in the bucket of its first connection.
+		bx, bargs := g.sqlBucket("g.ts")
+		rows, err := f.db.Query(`SELECT se.s, `+bx+` AS b, COUNT(*) FROM (SELECT t.session, MIN(t.ts) AS ts FROM net_tls t`+
+			and(notPQCond, w, sc)+` GROUP BY t.session, t.domain, t.posture) g JOIN strs se ON se.id = g.session GROUP BY g.session, b`,
+			append(append(append(bargs, ignored), args...), sargs...)...)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var sess string
+			var b int
 			var n int64
-			if err := rows.Scan(&sess, &n); err != nil {
+			if err := rows.Scan(&sess, &b, &n); err != nil {
 				return err
 			}
 			if want[sess] {
-				st.flags[sess] += n
+				st.flag(sess, FlagNotPQ, b, n, 0, g != nil)
 			}
 		}
 		return rows.Err()
@@ -1051,7 +1109,7 @@ func (s *Store) Session(session string, q SessionQuery) (*SessionDetail, error) 
 	if err != nil {
 		return nil, err
 	}
-	st, err := s.treeStats(days, q.From, q.To, sessions)
+	st, err := s.treeStats(days, q.From, q.To, sessions, nil)
 	if err != nil {
 		return nil, err
 	}

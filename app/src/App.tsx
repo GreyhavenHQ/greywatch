@@ -29,7 +29,7 @@ type View = {
 
 // focus: the item another view linked to (an evidence link, a run link).
 const VIEWS: Record<string, View> = {
-  home: { title: "Home", icon: Icon.home, render: () => <Home /> },
+  home: { title: "Dashboard", icon: Icon.home, render: () => <Home /> },
   activity: { title: "Activity", icon: Icon.activity, render: (f) => <Activity focus={f} /> },
   processes: { title: "Processes", icon: Icon.processes, render: (f) => <Processes focus={f} /> },
   destinations: { title: "Destinations", icon: Icon.destinations, render: (f) => <Destinations focus={f} /> },

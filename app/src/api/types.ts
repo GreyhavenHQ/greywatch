@@ -461,6 +461,28 @@ export interface Home {
   new_destinations: NewDestination[];
   recent: SessionRow[];
   health: HomeHealth;
+  flag_counts: HomeFlagCounts;
+  warnings: HomeFlag[];
+  activity: HomeActivity;
+  agents: HomeAgent[];
+  red_agents: number;
+  network: HomeNetwork;
+}
+
+export interface HomeActivity {
+  start: number;
+  end: number;
+  bucket_ms: number;
+  lanes: HomeLanes;
+}
+
+export interface HomeAgent {
+  row: SessionRow;
+  flags: HomeFlagCounts;
+  strip: number[];
+  marks: number[];
+  review: HomeProc[];
+  review_more: number;
 }
 
 export interface HomeFlag {
@@ -477,6 +499,16 @@ export interface HomeFlag {
   step_ts: number;
 }
 
+export interface HomeFlagCounts {
+  net_deny: number;
+  fs_deny: number;
+  llm_flag: number;
+  plain_credentials: number;
+  sensitive_read: number;
+  outside_folder: number;
+  not_pq: number;
+}
+
 export interface HomeHealth {
   recording: boolean;
   reason: string;
@@ -488,18 +520,80 @@ export interface HomeHealth {
   store_bytes: number;
 }
 
+export interface HomeLanes {
+  calls: number[];
+  commands: number[];
+  files: number[];
+  network: number[];
+  flags: number[];
+}
+
+export interface HomeNetwork {
+  agents: HomeTraffic;
+  all: HomeTraffic;
+  new_known: boolean;
+  partial: boolean;
+}
+
+export interface HomeProc {
+  session: string;
+  pid: number;
+  name: string;
+  args: string[];
+  kinds: string[];
+  red: boolean;
+  step_ts: number;
+  new_hosts: HomeProcHost[];
+  new_hosts_more: number;
+  changes: number;
+  sensitive: string[];
+  sensitive_more: number;
+}
+
+export interface HomeProcHost {
+  host: string;
+  bytes_out: number;
+}
+
 export interface HomeTotals {
   sessions: number;
   running: number;
   commands: number;
   processes: number;
   changes: number;
+  own_changes: number;
+  unchecked_changes: number;
+  outside_changes: number;
   hosts: number;
   llm_calls: number;
   input_tokens: number;
   output_tokens: number;
   cache_read_tokens: number;
   flags: number;
+}
+
+export interface HomeTraffic {
+  bytes_in: number;
+  bytes_out: number;
+  in: number[];
+  out: number[];
+  health: number[];
+  ai_bytes: number;
+  new_bytes: number;
+  other_bytes: number;
+  ai_hosts: number;
+  new_hosts: number;
+  other_hosts: number;
+  top_hosts: HomeTrafficRow[];
+  top_procs: HomeTrafficRow[];
+}
+
+export interface HomeTrafficRow {
+  name: string;
+  bytes_out: number;
+  bytes_in: number;
+  ai: boolean;
+  new: boolean;
 }
 
 export interface MatchRule {

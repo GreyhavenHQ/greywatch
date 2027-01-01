@@ -891,7 +891,12 @@ func (s *Store) activity(from, to int64, o actOpts) (*activity, []string, error)
 }
 
 // netConns adds a new day file's connections (net_conns) active in the
-// range, grouped by session and host.
+// range, grouped by session and host. A connection gives all its bytes of
+// the day, also when it is only partly in the range: the store keeps a
+// connection's totals, not when each byte moved (a frame at the start and
+// one at the close), so the bytes of a range are an upper limit. A share
+// by time can be too low (an idle connection that sends at its end), and
+// that is the worse error here.
 //
 // A connection opened on an earlier day counts as a flow on its first day
 // when the range reaches back before this day, so a connection across
