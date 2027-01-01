@@ -115,6 +115,7 @@ type udpFlow struct {
 	identityOnce sync.Once
 	done         chan struct{}
 	closing      atomic.Bool
+	beat         beat // the heartbeat's state (events.go)
 	closeOnce    sync.Once
 	// attributed: the owner was found and identified (decide refuses a flow
 	// whose owner a Hint.Lookup did not find).
@@ -647,16 +648,18 @@ func (f *udpFlow) waitIdentity(d time.Duration) bool {
 	}
 }
 
-func (f *udpFlow) emitNetEvent() {
+// emitNetEvent is flow.emitNetEvent for a UDP flow.
+func (f *udpFlow) emitNetEvent(phase string) bool {
 	f.mu.Lock()
 	ev := netEvent{
 		proto: "udp", dst: f.dst, host: f.host,
 		identity: f.identity, sessionID: f.sessionID, openedAt: f.openedAt,
+		connID: f.c.connID("u", f.id), phase: phase,
 		local: f.local, uid: f.uid, tls: f.kex.Load().Info(),
 	}
 	f.mu.Unlock()
 	ev.bytesIn, ev.bytesOut = f.bytesIn.Load(), f.bytesOut.Load()
-	f.c.emitNet(ev)
+	return f.c.emitNet(ev)
 }
 
 // close ends the flow (idempotent): closes the upstream, waits (bounded) for
@@ -680,7 +683,7 @@ func (f *udpFlow) close() {
 		case <-timer.C:
 		}
 		timer.Stop()
-		f.emitNetEvent()
+		f.emitNetEvent("close")
 		f.releaseLocal()
 		close(f.done)
 		f.c.flowsMu.Lock()

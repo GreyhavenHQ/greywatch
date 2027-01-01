@@ -469,3 +469,124 @@ func TestHomeDashboardManyNewHosts(t *testing.T) {
 	}
 	homeReview(t, h.Agents[1], "ls")
 }
+
+// A connection that stays open gives "open" and "update" frames before its
+// close frame. Its bytes so far are in the totals while it is open, and it
+// is one event, one flow and one entry of the minute rollup: those come
+// with the close frame.
+func TestOpenConnection(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	t0 := day0()
+	live := func(ts time.Time, phase string, out, in int64) NetRow {
+		r := netEv(ts, "z:1:1", "t1-7", "a.example", "1.1.1.1", out, in)
+		r.Phase, r.DurationMs = phase, ts.Sub(t0).Milliseconds()
+		return r
+	}
+	check := func(now time.Time, out, in int64, events int) {
+		t.Helper()
+		h, err := s.Home(context.Background(), 0, 0, nil, ms(now))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := h.Network.All; n.BytesOut != out || n.BytesIn != in {
+			t.Fatalf("bytes %d/%d, want %d/%d", n.BytesOut, n.BytesIn, out, in)
+		}
+		ev, _, err := s.Net(Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tot, err := s.NetTotals(Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ev) != events || len(tot) != events {
+			t.Fatalf("%d events, %d rollup hosts, want %d", len(ev), len(tot), events)
+		}
+		if events == 1 && (ev[0].BytesOut != out || tot[0].N != 1 || tot[0].BytesOut != out) {
+			t.Fatalf("event %+v, rollup %+v", ev[0], tot[0])
+		}
+		a, _, err := s.activity(0, 0, actOpts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := a.procs["z:1:1"]; p == nil || p.flows != 1 {
+			t.Fatalf("process %+v, want one flow", p)
+		}
+	}
+	mustWrite(t, s, &Batch{Net: []NetRow{live(t0.Add(10*time.Second), "open", 0, 0)}})
+	check(t0.Add(time.Minute), 0, 0, 0)
+	mustWrite(t, s, &Batch{Net: []NetRow{live(t0.Add(time.Hour), "update", 1000, 2000)}})
+	check(t0.Add(time.Hour), 1000, 2000, 0)
+	// A late frame with smaller totals changes nothing.
+	mustWrite(t, s, &Batch{Net: []NetRow{live(t0.Add(30*time.Minute), "update", 400, 800)}})
+	check(t0.Add(time.Hour), 1000, 2000, 0)
+	mustWrite(t, s, &Batch{Net: []NetRow{live(t0.Add(2*time.Hour), "close", 3000, 5000)}})
+	check(t0.Add(2*time.Hour), 3000, 5000, 1)
+}
+
+// liveEv is a frame of connection conn, opened at opened, that is still
+// open at ts.
+func liveEv(ts, opened time.Time, session, conn string, out int64) NetRow {
+	r := netEv(ts, session, conn, "a.example", "1.1.1.1", out, 0)
+	r.Phase, r.DurationMs = "update", ts.Sub(opened).Milliseconds()
+	return r
+}
+
+func sentBy(t *testing.T, s *Store, session string) int64 {
+	t.Helper()
+	a, _, err := s.activity(0, 0, actOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := a.procs[session]; p != nil {
+		return p.bytesOut
+	}
+	return 0
+}
+
+// A connection with a day with no frame between two days with frames (a
+// heartbeat sends no frame for an idle connection): its bytes count once.
+func TestOpenConnectionIdleDay(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	t0 := day0()
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(time.Hour), t0, "z:1:1", "c1", 100)}})
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(49*time.Hour), t0, "z:1:1", "c1", 200)}})
+	if got := sentBy(t, s, "z:1:1"); got != 200 {
+		t.Fatalf("sent %d, want 200", got)
+	}
+}
+
+// Frames of the two sides of midnight in one batch: the bytes count once,
+// in each order of the days.
+func TestOpenConnectionMidnightBatch(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	t0 := time.Date(2026, 11, 20, 23, 50, 0, 0, utc)
+	for i := range 20 {
+		sess := fmt.Sprintf("z:%d:1", i)
+		mustWrite(t, s, &Batch{Net: []NetRow{
+			liveEv(t0.Add(15*time.Minute), t0, sess, "c1", 200),
+			liveEv(t0.Add(5*time.Minute), t0, sess, "c1", 100),
+		}})
+		if got := sentBy(t, s, sess); got != 200 {
+			t.Fatalf("batch %d: sent %d, want 200", i, got)
+		}
+	}
+}
+
+// A store with open connections only has a first and a last event time.
+func TestOpenConnectionEventTimes(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	t0 := day0()
+	mustWrite(t, s, &Batch{Net: []NetRow{liveEv(t0.Add(time.Hour), t0, "z:1:1", "c1", 150)}})
+	first, err := s.FirstEventTS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := s.LastEventTS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := ms(t0.Add(time.Hour)); first != want || last != want {
+		t.Fatalf("first %d last %d, want %d", first, last, want)
+	}
+}

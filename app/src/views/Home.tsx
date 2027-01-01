@@ -637,7 +637,7 @@ function Traffic({ d }: { d?: HomeData }) {
           {agentsOnly ? "traffic of agent processes" : "traffic of all monitored processes"}
           {d.network.partial && " · the chart does not show the oldest days"}
         </span>
-        <span className="muted small" title="Greywatch records a connection's bytes at its close, not when each byte moved. So a short range can show more bytes than moved in it, never fewer.">
+        <span className="muted small" title="Greywatch records the byte totals of a connection, not when each byte moved: about each minute while the connection is open, and at its close. So a short range can show more bytes than moved in it. The newest bytes of an open connection can be a minute late.">
           A connection counts with all its bytes of the day.
         </span>
         <span className="dash-traffic-keys">

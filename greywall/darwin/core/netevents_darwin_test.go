@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +68,7 @@ func TestEmitNetEventMatched(t *testing.T) {
 	fs := localTestFlow("com.x")
 	fs.dstIP, fs.dstPort = "104.18.32.7", 443
 	fs.pid, fs.pidVersion = 1234, 7
+	fs.connID = netConnID("t", 7)
 	fs.openedAt = time.Now().Add(-50 * time.Millisecond)
 	fs.bytesIn.Store(48211)
 	fs.bytesOut.Store(3122)
@@ -73,7 +76,7 @@ func TestEmitNetEventMatched(t *testing.T) {
 	fs.resolveLocal("api.anthropic.com")
 	defer releaseSession(sessionID(fs.pid, fs.pidVersion))
 
-	fs.emitNetEvent()
+	fs.emitNetEvent("close")
 
 	frames := drainNetFrames(t)
 	if len(frames) != 1 {
@@ -83,9 +86,9 @@ func TestEmitNetEventMatched(t *testing.T) {
 	if f.Seq != 0 {
 		t.Errorf("seq = %d, want 0 (app stamps it)", f.Seq)
 	}
-	// One frame per connection: no conn_id, no phase.
-	if f.ConnID != "" || f.Payload.Phase != "" {
-		t.Errorf("frame carried conn_id=%q phase=%q, want empty", f.ConnID, f.Payload.Phase)
+	// The close frame names its connection.
+	if f.ConnID != fs.connID || f.ConnID == "" || f.Payload.Phase != "close" {
+		t.Errorf("frame carried conn_id=%q phase=%q, want %q and close", f.ConnID, f.Payload.Phase, fs.connID)
 	}
 	if f.Kind != "net" {
 		t.Errorf("kind = %q, want net", f.Kind)
@@ -120,7 +123,7 @@ func TestEmitNetEventUnmatched(t *testing.T) {
 
 	fs := newTestFlow(nil)
 	fs.openedAt = time.Now()
-	fs.emitNetEvent()
+	fs.emitNetEvent("close")
 
 	if frames := drainNetFrames(t); len(frames) != 0 {
 		t.Fatalf("unmatched flow emitted %d frames, want 0", len(frames))
@@ -137,5 +140,117 @@ func TestDrainNetEventsBounded(t *testing.T) {
 	}
 	if frames := drainNetFrames(t); frames != nil {
 		t.Fatalf("buffer not cleared after drain: got %d frames", len(frames))
+	}
+}
+
+// A connection that stays open: an "open" frame at the first tick, an
+// "update" only when its bytes moved and its gap is over, and the "close"
+// frame at the end, all with one conn_id and the running totals. No frame
+// after the close.
+func TestNetHeartbeat(t *testing.T) {
+	withLocalEngine(t)
+	withLocalLayer(t)
+	resetNetEventBuf()
+
+	fs := localTestFlow("com.x")
+	fs.pid, fs.pidVersion = 1234, 7
+	fs.connID = netConnID("t", 7)
+	fs.openedAt = time.Now()
+	fs.setSniffed("api.anthropic.com", "tls")
+	fs.resolveLocal("api.anthropic.com")
+	defer releaseSession(sessionID(fs.pid, fs.pidVersion))
+	flowsMu.Lock()
+	flows[fs.id] = fs
+	flowsMu.Unlock()
+
+	t0 := time.Now()
+	phases := func() (out []string) {
+		for _, f := range drainNetFrames(t) {
+			if f.ConnID != fs.connID {
+				t.Errorf("conn_id %q, want %q", f.ConnID, fs.connID)
+			}
+			out = append(out, fmt.Sprintf("%s:%d", f.Payload.Phase, f.Payload.BytesOut))
+		}
+		return out
+	}
+	step := func(after time.Duration, bytesOut int64, want ...string) {
+		t.Helper()
+		fs.bytesOut.Store(bytesOut)
+		netHeartbeatTick(t0.Add(after))
+		if got := phases(); !slices.Equal(got, want) {
+			t.Fatalf("at %v with %d bytes: frames %v, want %v", after, bytesOut, got, want)
+		}
+	}
+	step(0, 0, "open:0")
+	step(10*time.Second, 0)                 // no bytes moved
+	step(15*time.Second, 100, "update:100") // the first gap is 10 s from the open
+	step(20*time.Second, 200)               // the gap is now 20 s
+	step(35*time.Second, 300, "update:300")
+	step(70*time.Second, 400)               // the gap is now 40 s
+	step(75*time.Second, 400, "update:400") // the bytes moved since the last frame
+	step(200*time.Second, 400)              // idle
+
+	fs.bytesOut.Store(500)
+	fs.close()
+	if got := phases(); !slices.Equal(got, []string{"close:500"}) {
+		t.Fatalf("close: frames %v", got)
+	}
+	fs.bytesOut.Store(600)
+	fs.heartbeat(t0.Add(time.Hour))
+	if got := phases(); len(got) != 0 {
+		t.Fatalf("after the close: frames %v", got)
+	}
+}
+
+// A flow that the local layer did not match gives no frame, and the
+// heartbeat tries it again.
+func TestNetHeartbeatUnmatched(t *testing.T) {
+	withLocalEngine(t)
+	resetNetEventBuf()
+
+	fs := newTestFlow(nil)
+	fs.openedAt = time.Now()
+	fs.heartbeat(time.Now())
+	if frames := drainNetFrames(t); len(frames) != 0 || fs.beat.sent {
+		t.Fatalf("unmatched flow: %d frames, sent %v", len(frames), fs.beat.sent)
+	}
+}
+
+// The gap of a connection doubles with each frame up to the limit.
+func TestNetBeatBackoff(t *testing.T) {
+	var b netBeat
+	now := time.Now()
+	var got []time.Duration
+	for i := range 6 {
+		b.emitted(now, int64(i))
+		got = append(got, b.interval)
+	}
+	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, time.Minute, time.Minute, time.Minute}
+	if !slices.Equal(got, want) {
+		t.Fatalf("gaps %v, want %v", got, want)
+	}
+}
+
+// While the app does not drain, the frames of open connections stop at half
+// of the buffer, so they cannot push out close frames.
+func TestNetEventBufKeepsRoomForCloseFrames(t *testing.T) {
+	resetNetEventBuf()
+	defer resetNetEventBuf()
+	frame := func(phase string) endpointwire.NetEventFrame {
+		return endpointwire.NetEventFrame{Kind: "net", Payload: endpointwire.NetEventPayload{Phase: phase}}
+	}
+	for range netEventBufMax/2 - 1 {
+		if !appendNetEvent(frame("close")) {
+			t.Fatal("close frame refused")
+		}
+	}
+	if !appendNetEvent(frame("update")) {
+		t.Fatal("update frame refused below half")
+	}
+	if appendNetEvent(frame("update")) || appendNetEvent(frame("open")) {
+		t.Fatal("open or update frame taken at half")
+	}
+	if !appendNetEvent(frame("close")) || !appendNetEvent(frame("")) {
+		t.Fatal("close frame refused at half")
 	}
 }

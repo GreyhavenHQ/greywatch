@@ -88,6 +88,7 @@ type flow struct {
 	done         chan struct{}
 	intercepting atomic.Bool
 	closing      atomic.Bool // set first thing in close()
+	beat         beat        // the heartbeat's state (events.go)
 	closeOnce    sync.Once
 	emitOnce     sync.Once
 
@@ -659,7 +660,7 @@ func (f *flow) close() {
 		case <-timer.C:
 		}
 		timer.Stop()
-		f.emitOnce.Do(f.emitNetEvent)
+		f.emitOnce.Do(func() { f.emitNetEvent("close") })
 		f.recorder().end()
 		f.plain.Load().Close()
 		f.releaseLocal()

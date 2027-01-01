@@ -35,15 +35,24 @@ var (
 	netEventBufDrops int
 )
 
-// appendNetEvent buffers a seq-less net-event frame for the next drain.
-func appendNetEvent(f endpointwire.NetEventFrame) {
+// appendNetEvent buffers a seq-less net-event frame for the next drain and
+// reports whether it did. A frame of a connection that is still open ("open"
+// or "update") is not buffered when the buffer is half full: while the app
+// does not drain, those frames must not push out the close frames, which
+// are the connections' events. A later frame of the connection has the
+// same totals and more.
+func appendNetEvent(f endpointwire.NetEventFrame) bool {
 	netEventBufMu.Lock()
 	defer netEventBufMu.Unlock()
+	if p := f.Payload.Phase; (p == "open" || p == "update") && len(netEventBuf) >= netEventBufMax/2 {
+		return false
+	}
 	if len(netEventBuf) >= netEventBufMax {
 		netEventBuf = netEventBuf[1:] // drop oldest
 		netEventBufDrops++
 	}
 	netEventBuf = append(netEventBuf, f)
+	return true
 }
 
 // drainNetEvents returns the buffered frames as NDJSON and clears the buffer.

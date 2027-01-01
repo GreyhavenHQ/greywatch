@@ -142,7 +142,8 @@ func TestUDPFlowEmitsNetEvent(t *testing.T) {
 	sid := "com.anthropic.claude"
 	fs := &udpFlow{
 		id: 5, dstIP: "1.2.3.4", dstPort: 443,
-		pid: 1234, pidVersion: 7, uid: localUID,
+		connID: netConnID("u", 5),
+		pid:    1234, pidVersion: 7, uid: localUID,
 		openedAt:     time.Now().Add(-50 * time.Millisecond),
 		domain:       "claude.ai",
 		identityDone: make(chan struct{}),
@@ -152,16 +153,18 @@ func TestUDPFlowEmitsNetEvent(t *testing.T) {
 	fs.bytesIn.Store(48211)
 	fs.bytesOut.Store(3122)
 
-	fs.emitNetEvent()
+	// An open flow: the heartbeat's "open" frame, then the close frame, with
+	// one conn_id.
+	fs.heartbeat(time.Now())
+	fs.emitNetEvent("close")
 
 	frames := drainNetFrames(t)
-	if len(frames) != 1 {
-		t.Fatalf("got %d net frames, want 1", len(frames))
+	if len(frames) != 2 || frames[0].Payload.Phase != "open" || frames[0].ConnID != fs.connID {
+		t.Fatalf("got %d net frames (%+v), want open and close", len(frames), frames)
 	}
-	f := frames[0]
-	// One frame per connection: no conn_id, no phase.
-	if f.ConnID != "" || f.Payload.Phase != "" {
-		t.Errorf("frame carried conn_id=%q phase=%q, want empty", f.ConnID, f.Payload.Phase)
+	f := frames[1]
+	if f.ConnID != fs.connID || f.ConnID == "" || f.Payload.Phase != "close" {
+		t.Errorf("frame carried conn_id=%q phase=%q, want %q and close", f.ConnID, f.Payload.Phase, fs.connID)
 	}
 	if f.Kind != "net" || !strings.HasSuffix(f.SessionID, ":1234:7") {
 		t.Errorf("kind/session = %q/%q, want net/…:1234:7", f.Kind, f.SessionID)
@@ -198,15 +201,21 @@ func TestUDPFlowNetEventLocalGate(t *testing.T) {
 	}{
 		{"no local layer suppressed", ``, false, "", ""},
 		{"default profile off suppressed", `{"version":1,"default_profile":{"disabled":true}}`, false, "", ""},
-		{"host outside the profile's scope suppressed",
-			`{"version":1,"profiles":[{"id":"app",` + rules + `,"monitor_hosts":["other.com"]}]}`, false, "", ""},
+		{
+			"host outside the profile's scope suppressed",
+			`{"version":1,"profiles":[{"id":"app",` + rules + `,"monitor_hosts":["other.com"]}]}`, false, "", "",
+		},
 		{"default profile reports", `{"version":1}`, true, "", ""},
-		{"shadow deny reports would_deny",
+		{
+			"shadow deny reports would_deny",
 			`{"version":1,"profiles":[{"id":"app",` + rules + `,"enforcement_mode":"shadow","default_action":"deny"}]}`,
-			true, engine.ResultWouldDeny, "local:app/default"},
-		{"enforce deny reports deny_unenforceable",
+			true, engine.ResultWouldDeny, "local:app/default",
+		},
+		{
+			"enforce deny reports deny_unenforceable",
 			`{"version":1,"profiles":[{"id":"app",` + rules + `,"enforcement_mode":"enforce","access_rules":[{"action":"deny","hosts":["x.com"]}]}]}`,
-			true, engine.ResultDenyUnenforceable, "local:app/0"},
+			true, engine.ResultDenyUnenforceable, "local:app/0",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -224,7 +233,7 @@ func TestUDPFlowNetEventLocalGate(t *testing.T) {
 			}
 			fs.profile = appProfile{SigningID: &sid}
 
-			fs.emitNetEvent()
+			fs.emitNetEvent("close")
 
 			frames := drainNetFrames(t)
 			if !tc.wantFrame {

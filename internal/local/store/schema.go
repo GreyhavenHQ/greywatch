@@ -164,8 +164,10 @@ CREATE TABLE IF NOT EXISTS proc_exits (session TEXT PRIMARY KEY, ts INTEGER NOT 
 
 // Per-process rollups, created only with a new day file, so
 // a file that has them has them complete (an older file is read from its
-// events). net_conns: one row per connection (lifecycle frames share a
-// conn_id; legacy close-only frames are a connection each, conn "#<id>";
+// events). net_conns: one row per connection (its frames share a conn_id:
+// "open" and "update" frames while it is open, which only this table takes,
+// and the close frame, which is also its event row; a frame with no conn_id
+// is a connection of its own, conn "#<id>";
 // bytes are the running totals, base_* the totals at the start of the day
 // for a connection opened on an earlier day, so a day holds only its own
 // bytes).

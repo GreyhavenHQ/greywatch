@@ -176,7 +176,8 @@ The extensions are root processes and cannot write the user's files. Each
 one buffers its frames in memory and the host app takes them:
 
 - **Network extension**: the host app polls over the provider-message channel
-  and gets the net events (one frame per connection, at close), the HTTP
+  and gets the net events (one frame per connection at its close, and "open" and
+  "update" frames before it for a connection that stays open), the HTTP
   transactions, the audit events and the TLS chunks for the key-log tier.
 - **Endpoint Security extension**: the host app drains the fs frames over
   XPC. A drained batch is delivered again until the host app acks it
